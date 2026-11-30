@@ -2,6 +2,7 @@ extends Node
 ## Tick fijo de simulación (producción/consumo), independiente de los FPS.
 
 const DataLoader = preload("res://scripts/core/data_loader.gd")
+const StaffLogic = preload("res://scripts/core/staff_logic.gd")
 const MAX_FRAME_DELTA := 1.0  # evita una avalancha de ticks tras un tirón
 
 var tick_interval: float = 0.25
@@ -36,6 +37,7 @@ func _simulate_tick(dt: float) -> void:
 	tick_count += 1
 	_update_corals(dt)
 	_update_health(dt)
+	StaffLogic.tick(dt)
 	_update_groups(dt)
 	_apply_cashflow(dt)
 	Events.sim_tick.emit(dt)
@@ -57,6 +59,7 @@ func _update_corals(dt: float) -> void:
 ## Desgaste: la salud baja de 1 a 0 en decay_minutes (docs/ECONOMIA.md §3), pero nunca
 ## por debajo de health_floor (suelo permanente, §3).
 func _update_health(dt: float) -> void:
+	dt *= maxf(0.0, 1.0 + GameState.workshop_effect("decay"))  # Mantenimiento preventivo
 	var corals := DataLoader.corals()
 	for reef: Dictionary in GameState.reefs:
 		for slot: Dictionary in reef["slots"]:

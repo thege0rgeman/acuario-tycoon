@@ -81,6 +81,19 @@
 			"unlock_room": 2,
 			"color": "#ff7f11",
 			"height": 1.8
+		},
+		{
+			"id": "camara_descompresion",
+			"name": "Cámara de descompresión",
+			"resource": "rest",
+			"category": "workshop",
+			"tier": 1,
+			"capacity": 0,
+			"price": 300,
+			"decay_minutes": 0,
+			"unlock_room": 1,
+			"color": "#e6e6ff",
+			"height": 1.4
 		}
 	]
 }

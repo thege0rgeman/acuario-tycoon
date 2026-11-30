@@ -21,6 +21,18 @@ var equipment: Array = []
 ## Grupos activos: [{ "type": id, "elapsed": segundos de visita completados }]
 var active_groups: Array = []
 
+## Empleados: [{ "id", "name", "role", "rank", "trait", "salary", "pos": Vector2 (en casillas),
+##   "oxygen": 0..1, "state": String, "queue": [tarea, ...], "work_left": s, "rest_spot": Vector2 }]
+## La lógica que los mueve está en staff_logic.gd.
+var staff: Array = []
+var next_staff_id: int = 1
+
+## Mejoras del taller: id -> rango comprado (0 si no está).
+var workshop: Dictionary = {}
+
+## Candidatos a contratar por rol (no se guardan; se regeneran).
+var candidates: Dictionary = {}
+
 
 func _ready() -> void:
 	reset()
@@ -35,6 +47,10 @@ func reset() -> void:
 	reefs = _initial_reefs()
 	equipment = _initial_equipment()
 	active_groups = []
+	staff = []
+	next_staff_id = 1
+	workshop = {}
+	candidates = {}
 	_emit_all()
 
 
@@ -167,7 +183,8 @@ func place_coral(reef_index: int, slot_index: int, coral_id: String) -> bool:
 		return false
 	var coral: Dictionary = DataLoader.corals()[coral_id]
 	spend_money(float(coral["price"]))
-	reefs[reef_index]["slots"][slot_index] = {"coral": coral_id, "build_left": float(coral["build_seconds"]), "health": 1.0}
+	var build := float(coral["build_seconds"]) * maxf(0.1, 1.0 + workshop_effect("build_time"))
+	reefs[reef_index]["slots"][slot_index] = {"coral": coral_id, "build_left": build, "build_total": build, "health": 1.0}
 	Events.coral_placed.emit(reef_index, slot_index)
 	return true
 
@@ -184,7 +201,7 @@ func has_empty_slot() -> bool:
 func build_progress(slot: Dictionary) -> float:
 	if slot.is_empty():
 		return 0.0
-	var total := float(DataLoader.corals()[slot["coral"]]["build_seconds"])
+	var total := float(slot.get("build_total", DataLoader.corals()[slot["coral"]]["build_seconds"]))
 	if total <= 0.0:
 		return 1.0
 	return clampf(1.0 - float(slot["build_left"]) / total, 0.0, 1.0)
@@ -264,6 +281,15 @@ func maintain_coral(reef_index: int, slot_index: int) -> bool:
 
 
 # --- Infraestructura (docs/ECONOMIA.md §4) -------------------------------------
+
+## Casillas de las Cámaras de descompresión colocadas.
+func chamber_cells() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for e: Dictionary in equipment:
+		if DataLoader.equipment_types()[e["type"]]["resource"] == "rest":
+			out.append(e["cell"])
+	return out
+
 
 func equipment_data(index: int) -> Dictionary:
 	return DataLoader.equipment_types()[equipment[index]["type"]]
@@ -393,10 +419,17 @@ func resource_bill_per_minute() -> float:
 	return used * econ("resource_bill")
 
 
-## Gastos continuos = mantenimiento de corales (escalado por salud) + factura de recursos.
-## (Fase 3 añadirá los sueldos.)
+## Sueldos de toda la plantilla por minuto.
+func salaries_per_minute() -> float:
+	var total := 0.0
+	for e: Dictionary in staff:
+		total += float(e["salary"])
+	return total
+
+
+## Gastos continuos = mantenimiento de corales (escalado por salud) + factura de recursos + sueldos.
 func expenses_per_minute() -> float:
-	return upkeep_attraction() * econ("R") * econ("coral_upkeep_ratio") + resource_bill_per_minute()
+	return upkeep_attraction() * econ("R") * econ("coral_upkeep_ratio") + resource_bill_per_minute() + salaries_per_minute()
 
 
 ## Flujo continuo que se aplica cada tick: taquilla - gastos.
@@ -421,10 +454,61 @@ func net_per_minute() -> float:
 
 # --- Visitantes ----------------------------------------------------------------
 
-## Pago al terminar = Atractivo requerido x duración (min) x R x bonus del grupo.
-func group_payment(group_id: String) -> float:
+## Pago base = Atractivo requerido x duración (min) x R x bonus del grupo (§6).
+func base_group_payment(group_id: String) -> float:
 	var g: Dictionary = DataLoader.visitor_groups()[group_id]
 	return float(g["required_attraction"]) * float(g["duration_seconds"]) / 60.0 * econ("R") * float(g.get("bonus", 1.0))
+
+
+## Pago real al terminar: el base más el bonus de Guías y rasgos de la plantilla.
+func group_payment(group_id: String) -> float:
+	return base_group_payment(group_id) * (1.0 + staff_group_bonus())
+
+
+## Bonus al pago de los grupos de los empleados que no están descansando (Guía +15 %, Carismático +5 %).
+func staff_group_bonus() -> float:
+	var total := 0.0
+	for e: Dictionary in staff:
+		if e["state"] == "resting" or e["state"] == "to_rest":
+			continue
+		total += float(DataLoader.staff_roles()[e["role"]].get("group_payment_bonus", 0))
+		var tr: Dictionary = DataLoader.staff_traits().get(str(e.get("trait", "")), {})
+		total += float(tr.get("group_payment", 0))
+	return total
+
+
+# --- Taller --------------------------------------------------------------------
+
+func workshop_rank(upgrade_id: String) -> int:
+	return int(workshop.get(upgrade_id, 0))
+
+
+## Suma de los efectos de las mejoras compradas para un tipo de efecto (p. ej. "work_time" -> -0,2).
+func workshop_effect(effect: String) -> float:
+	var total := 0.0
+	for id: String in DataLoader.workshop_upgrades():
+		var u: Dictionary = DataLoader.workshop_upgrades()[id]
+		if u["effect"] == effect:
+			total += float(u["per_rank"]) * workshop_rank(id)
+	return total
+
+
+## Precio del rango siguiente = base_price x price_growth ^ rango_actual. -1 si ya está al máximo.
+func upgrade_price(upgrade_id: String) -> float:
+	var u: Dictionary = DataLoader.workshop_upgrades()[upgrade_id]
+	var rank := workshop_rank(upgrade_id)
+	if rank >= int(u["max_rank"]):
+		return -1.0
+	return float(u["base_price"]) * pow(float(u["price_growth"]), rank)
+
+
+func buy_upgrade(upgrade_id: String) -> bool:
+	var price := upgrade_price(upgrade_id)
+	if price < 0.0 or not spend_money(price):
+		return false
+	workshop[upgrade_id] = workshop_rank(upgrade_id) + 1
+	Events.workshop_changed.emit()
+	return true
 
 
 func group_slots() -> int:
@@ -479,6 +563,9 @@ func to_dict() -> Dictionary:
 		"reefs": reefs_out,
 		"equipment": equipment_out,
 		"active_groups": active_groups.duplicate(true),
+		"staff": _staff_to_save(),
+		"next_staff_id": next_staff_id,
+		"workshop": workshop.duplicate(),
 	}
 
 
@@ -499,6 +586,7 @@ func from_dict(d: Dictionary) -> void:
 					reef["slots"][i] = {
 						"coral": str(s["coral"]),
 						"build_left": float(s.get("build_left", 0)),
+						"build_total": float(s.get("build_total", DataLoader.corals()[str(s["coral"])]["build_seconds"])),
 						"health": clampf(float(s.get("health", 1.0)), 0.0, 1.0),
 					}
 			reefs.append(reef)
@@ -517,7 +605,44 @@ func from_dict(d: Dictionary) -> void:
 	for g: Dictionary in d.get("active_groups", []):
 		if DataLoader.visitor_groups().has(str(g.get("type", ""))):
 			active_groups.append({"type": str(g["type"]), "elapsed": float(g.get("elapsed", 0))})
+	_staff_from_save(d.get("staff", []))
+	next_staff_id = int(d.get("next_staff_id", staff.size() + 1))
+	workshop = {}
+	var saved_workshop: Dictionary = d.get("workshop", {})
+	for id: String in saved_workshop:
+		if DataLoader.workshop_upgrades().has(id):
+			workshop[id] = clampi(int(saved_workshop[id]), 0, int(DataLoader.workshop_upgrades()[id]["max_rank"]))
+	candidates = {}
 	_emit_all()
+	Events.staff_changed.emit()
+	Events.workshop_changed.emit()
+
+
+## Los empleados se guardan sin su cola de tareas (al cargar empiezan libres).
+func _staff_to_save() -> Array:
+	var out: Array = []
+	for e: Dictionary in staff:
+		var pos: Vector2 = e["pos"]
+		out.append({
+			"id": e["id"], "name": e["name"], "role": e["role"], "rank": e["rank"],
+			"trait": e["trait"], "salary": e["salary"], "pos": [pos.x, pos.y], "oxygen": e["oxygen"],
+		})
+	return out
+
+
+func _staff_from_save(list: Array) -> void:
+	staff = []
+	for e: Dictionary in list:
+		if not DataLoader.staff_roles().has(str(e.get("role", ""))):
+			continue
+		var pos: Array = e.get("pos", [0, 0])
+		staff.append({
+			"id": int(e.get("id", 0)), "name": str(e.get("name", "")), "role": str(e["role"]),
+			"rank": clampi(int(e.get("rank", 1)), 1, 5), "trait": str(e.get("trait", "")),
+			"salary": float(e.get("salary", 0)), "pos": Vector2(float(pos[0]), float(pos[1])),
+			"oxygen": clampf(float(e.get("oxygen", 1.0)), 0.0, 1.0),
+			"state": "idle", "queue": [], "work_left": 0.0, "rest_spot": Vector2.ZERO,
+		})
 
 
 func _initial_reefs() -> Array:

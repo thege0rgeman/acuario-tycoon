@@ -208,3 +208,48 @@ Test permanente: en los escenarios (a), (b) y (c) el dinero a los 30 min debe se
 Decisiones posteriores (Jordi): `group_ticket_share` 0,5 → **0,75** (con 0,5 el dinero bajaba 5,3 $/min durante una visita
 de Escolares con 2 corales blandos; con 0,75 sube +10,5 $/min); degradación por tier 40/50/65/80/100/120 min; equipos al doble;
 suelo del 40 % permanente. Resultados de la simulación tras estas decisiones: ver `tests/sim_scenarios.tscn`.
+
+## 14. Empleados y taller — valores de la Fase 3 (provisionales, aceptados por Jordi)
+
+Base: §7 (sueldo por etapa 25 · 120 · 600 · 3.000 · 18.000 · 110.000 $/min; contratar = 30 × sueldo; rango ×1,25 sueldo y +15 % velocidad por rango).
+Mientras no haya salas (Fase 4) la etapa es la 1. Datos en `data/staff.json` y `data/workshop.json`.
+
+| Valor | Propuesta aceptada |
+|---|---|
+| Roles iniciales | Buzo de mantenimiento (corales), Técnico (equipos), Guía (grupos) |
+| Sueldo del Guía | 80 % del de los otros roles (20 $/min en la etapa 1) |
+| Guía | +15 % al pago de los grupos mientras no está descansando |
+| Mantenimiento hecho por empleados | gratis (solo cuesta el sueldo) |
+| Cuándo actúan buzos y técnicos | salud < 70 % |
+| Velocidad al caminar | 2 casillas/s (rango 1) |
+| Tiempo de mantenimiento | 8 s por tarea (rango 1) |
+| Cola de tareas | hasta 3 tareas por empleado |
+| Oxígeno | se gasta en 10 min trabajando; van a descansar al 20 % |
+| Descanso | 2 min en la Cámara de descompresión, 6 min sin ella (donde estén) |
+| Cámara de descompresión | 300 $, 1 casilla, no se degrada |
+| Rangos al contratar | 1-5 con probabilidad 50 / 25 / 15 / 7 / 3 % |
+| Candidatos | 3 por rol; renovar la lista es gratis |
+| Mejoras del taller | 5 rangos; el rango siguiente cuesta 400 × 1,8^(rango actual) |
+| Formación | −10 % tiempo de trabajo por rango |
+| Equipo de buceo de precisión | +10 % velocidad al caminar por rango |
+| Mantenimiento preventivo | −8 % degradación por rango |
+| Kits de despliegue | −10 % tiempo de construcción de corales por rango |
+| Cámara de descompresión mejorada | +20 % velocidad de descanso en la Cámara por rango |
+
+Rasgos (1 por empleado; peso relativo de aparición entre paréntesis):
+
+| Rasgo | Efecto |
+|---|---|
+| Pulmones de acero (10) | +20 % velocidad (caminar y trabajar) |
+| Manitas (10) | −25 % tiempo de mantenimiento |
+| Ahorrador (10) | −15 % sueldo |
+| Carismático (10) | +5 % pago de los grupos |
+| Resistente (10) | el oxígeno dura un 30 % más |
+| Siestas exprés (10) | descansa un 40 % más rápido |
+| Polivalente (10) | atiende corales y equipos |
+| Perfeccionista (10) | actúa al 80 % de salud en vez del 70 % |
+| Despistado (3, poco frecuente) | −10 % velocidad, −30 % sueldo |
+
+Criterio de rentabilidad (escenario d): se parte del minuto 30 del escenario (c) (corales en el suelo del 40 %), se contrata
+1 buzo y 1 técnico (rango 1, sin rasgo) y se comparan 20 min de (d) con 20 min más de (c). Contratar debe salir rentable
+(el dinero de (d) supera al de (c)) antes de 20 min. Test permanente en `tests/run_tests.gd`.

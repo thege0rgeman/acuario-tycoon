@@ -15,6 +15,7 @@ explica brevemente qué has hecho y cómo probarlo al terminar cada tarea.
 - Estilo low-poly, flat shading, sin texturas (colores por material).
 - Todo el balance (precios, producciones, tiempos) en archivos de datos (`data/*.json` o Resources `.tres`),
   nunca hardcodeado en scripts. Jordi debe poder ajustar números sin tocar código.
+- Los números de balance salen de `docs/ECONOMIA.md`, que manda sobre cualquier otro valor; `data/*.json` debe coincidir con él.
 - Lógica de juego separada de la presentación: `scripts/core/` no depende de nodos de escena.
 - Autoloads: `GameState` (estado y recursos), `Economy` (tick de producción/consumo), `SaveSystem`, `Events` (señales globales).
 - Tick de simulación fijo (p. ej. 4 por segundo) independiente de los FPS.

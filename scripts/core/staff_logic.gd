@@ -31,9 +31,22 @@ static func _s(key: String) -> float:
 
 # --- Sueldo y contratación ------------------------------------------------------
 
-## Etapa económica (tier de coral más alto desbloqueado). Sin salas todavía: etapa 1.
+## Etapa económica = tier de coral más alto desbloqueado (§7, §15).
 static func current_stage() -> int:
-	return 1
+	return GameState.stage()
+
+
+## Sueldo de la etapa actual / sueldo de la etapa 1 (x1, x4,8, x24...). Escala el taller.
+static func stage_factor() -> float:
+	var stages: Array = settings().get("stage_salaries", [25])
+	var base := float(stages[0])
+	var now := float(stages[clampi(current_stage() - 1, 0, stages.size() - 1)])
+	return now / base if base > 0.0 else 1.0
+
+
+## Sueldo actual de un empleado: se recalcula con la etapa (§15).
+static func employee_salary(e: Dictionary) -> float:
+	return salary_for(str(e["role"]), int(e["rank"]), str(e.get("trait", "")))
 
 
 static func salary_for(role_id: String, rank: int, trait_id: String) -> float:
@@ -300,6 +313,7 @@ static func _tick_employee(e: Dictionary, dt: float, assigned: Dictionary) -> vo
 	e["work_left"] = float(e["work_left"]) - dt
 	if float(e["work_left"]) <= 0.0:
 		_finish_task(task)
+		GameState.invalidate_cache()
 		assigned.erase(task_key(task))
 		queue.remove_at(0)
 		e["state"] = "idle"

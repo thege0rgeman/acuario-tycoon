@@ -253,3 +253,19 @@ Rasgos (1 por empleado; peso relativo de aparición entre paréntesis):
 Criterio de rentabilidad (escenario d): se parte del minuto 30 del escenario (c) (corales en el suelo del 40 %), se contrata
 1 buzo y 1 técnico (rango 1, sin rasgo) y se comparan 20 min de (d) con 20 min más de (c). Contratar debe salir rentable
 (el dinero de (d) supera al de (c)) antes de 20 min. Test permanente en `tests/run_tests.gd`.
+
+## 15. Fase 4a — salas, tiers 3-6, ofertas de grupos y escalado por etapa (decisiones de Jordi)
+
+| Decisión | Valor |
+|---|---|
+| Etapa | tier de coral más alto desbloqueado (1-6); sube al abrir las salas 2, 4, 6, 9 y 12 |
+| Reciclar un coral | devuelve el 25 % de su precio (`recycle_refund`) |
+| Vender un equipo | devuelve el 50 % de su precio (`equipment_sell_refund`) |
+| Ofertas de grupos | 4 ofertas aleatorias entre los grupos desbloqueados por ★; al aceptar una, se repone al momento |
+| Renovar ofertas | gratis, cambia las 4; después espera 2 min |
+| Sueldos | se recalculan con la etapa actual (no quedan fijos al contratar); contratar = 30 × sueldo actual. Aviso en pantalla cuando suben por cambio de etapa |
+| Mejoras del taller (D1) | precio = 400 × 1,8^rango × factor de etapa (sueldo de la etapa / 25: ×1 · ×4,8 · ×24 · ×120 · ×720 · ×4.400); rango máximo = 2 × etapa (máx. 10); efecto por rango a la mitad (Formación −5 %, Equipo de buceo +5 %, Preventivo −4 %, Kits −5 %, Cámara mejorada +10 %) |
+| Cuadrícula | 30 × 30. Las casillas de los arrecifes de las salas futuras están reservadas (no se puede construir encima) |
+| Taller | oculto hasta tener 4 corales o la primera alerta de cuidados; entonces aviso "¡Nuevo: Taller!" |
+| Mejoras de sala (4 niveles, §5) e investigación | Fase 4b |
+| Progreso offline +20 % (sala 14) | se guarda el bonus; se aplica en la Fase 6 |

@@ -10,6 +10,7 @@ const ECONOMY := "res://data/economy.json"
 const EQUIPMENT := "res://data/equipment.json"
 const STAFF := "res://data/staff.json"
 const WORKSHOP := "res://data/workshop.json"
+const ROOMS := "res://data/rooms.json"
 
 static var _cache: Dictionary = {}
 
@@ -52,8 +53,13 @@ static func reef_types() -> Dictionary:
 	return list_by_id(REEFS, "reef_types")
 
 
-static func initial_reefs() -> Array:
-	return load_json(REEFS).get("initial_reefs", [])
+## Salas en orden (sala 1 = índice 0).
+static func rooms() -> Array:
+	return load_json(ROOMS).get("rooms", [])
+
+
+static func room_reef_type() -> String:
+	return str(load_json(ROOMS).get("reef_type", "arrecife_basico"))
 
 
 static func visitor_groups() -> Dictionary:

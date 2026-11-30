@@ -38,8 +38,13 @@ func _simulate_tick(dt: float) -> void:
 	_update_corals(dt)
 	_update_health(dt)
 	StaffLogic.tick(dt)
+	GameState.begin_cache()
 	_update_groups(dt)
 	_apply_cashflow(dt)
+	GameState.end_cache()
+	if GameState.renew_cooldown > 0.0:
+		GameState.renew_cooldown = maxf(0.0, GameState.renew_cooldown - dt)
+	GameState.check_workshop_unlock()
 	Events.sim_tick.emit(dt)
 
 
@@ -89,6 +94,7 @@ func _update_groups(dt: float) -> void:
 		g["elapsed"] = float(g["elapsed"]) + dt * factor
 		if float(g["elapsed"]) >= float(data["duration_seconds"]):
 			GameState.active_groups.remove_at(i)
+			GameState.invalidate_cache()
 			var payment := GameState.group_payment(str(g["type"]))
 			GameState.add_money(payment)
 			GameState.add_science(float(data.get("science", 0)))

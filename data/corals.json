@@ -28,6 +28,62 @@
 			"unlock_room": 2,
 			"color": "#b48cff",
 			"height": 1.4
+		},
+		{
+			"id": "cerebro",
+			"name": "Coral cerebro",
+			"tier": 3,
+			"attraction_per_second": 80,
+			"price": 43000,
+			"build_seconds": 120,
+			"decay_minutes": 65,
+			"light": 64,
+			"water": 51,
+			"unlock_room": 4,
+			"color": "#6fd3a8",
+			"height": 1.0
+		},
+		{
+			"id": "gorgonia",
+			"name": "Gorgonia abanico",
+			"tier": 4,
+			"attraction_per_second": 450,
+			"price": 610000,
+			"build_seconds": 300,
+			"decay_minutes": 80,
+			"light": 315,
+			"water": 252,
+			"unlock_room": 6,
+			"color": "#ffb24d",
+			"height": 1.8
+		},
+		{
+			"id": "fuego",
+			"name": "Coral de fuego",
+			"tier": 5,
+			"attraction_per_second": 2800,
+			"price": 9200000,
+			"build_seconds": 600,
+			"decay_minutes": 100,
+			"light": 1680,
+			"water": 1340,
+			"unlock_room": 9,
+			"color": "#ff4d3a",
+			"height": 1.6
+		},
+		{
+			"id": "luminiscente",
+			"name": "Coral luminiscente abisal",
+			"tier": 6,
+			"attraction_per_second": 18000,
+			"price": 140000000,
+			"build_seconds": 1200,
+			"decay_minutes": 120,
+			"light": 9000,
+			"water": 7200,
+			"unlock_room": 12,
+			"color": "#3fe0ff",
+			"height": 2.0
 		}
 	]
 }

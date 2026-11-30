@@ -5,9 +5,27 @@
 		"electricity_per_water": 0.3
 	},
 	"initial_equipment": [
-		{ "type": "foco_led", "cell": [12, 9] },
-		{ "type": "filtro_basico", "cell": [12, 10] },
-		{ "type": "generador_pequeno", "cell": [12, 11] }
+		{
+			"type": "foco_led",
+			"cell": [
+				17,
+				14
+			]
+		},
+		{
+			"type": "filtro_basico",
+			"cell": [
+				17,
+				15
+			]
+		},
+		{
+			"type": "generador_pequeno",
+			"cell": [
+				17,
+				16
+			]
+		}
 	],
 	"equipment": [
 		{
@@ -81,6 +99,150 @@
 			"unlock_room": 2,
 			"color": "#ff7f11",
 			"height": 1.8
+		},
+		{
+			"id": "proyector_solar",
+			"name": "Proyector solar",
+			"resource": "light",
+			"tier": 3,
+			"capacity": 320,
+			"price": 30000,
+			"decay_minutes": 130,
+			"unlock_room": 4,
+			"color": "#ffc400",
+			"height": 2.2
+		},
+		{
+			"id": "biofiltro",
+			"name": "Biofiltro",
+			"resource": "water",
+			"tier": 3,
+			"capacity": 260,
+			"price": 27000,
+			"decay_minutes": 130,
+			"unlock_room": 4,
+			"color": "#2a6fd6",
+			"height": 2.2
+		},
+		{
+			"id": "central_diesel",
+			"name": "Central diésel marina",
+			"resource": "electricity",
+			"tier": 3,
+			"capacity": 240,
+			"price": 19000,
+			"decay_minutes": 130,
+			"unlock_room": 4,
+			"color": "#e86a00",
+			"height": 2.2
+		},
+		{
+			"id": "matriz_luminica",
+			"name": "Matriz lumínica",
+			"resource": "light",
+			"tier": 4,
+			"capacity": 1600,
+			"price": 430000,
+			"decay_minutes": 160,
+			"unlock_room": 6,
+			"color": "#ffb000",
+			"height": 2.6
+		},
+		{
+			"id": "depuradora_uv",
+			"name": "Depuradora UV",
+			"resource": "water",
+			"tier": 4,
+			"capacity": 1300,
+			"price": 390000,
+			"decay_minutes": 160,
+			"unlock_room": 6,
+			"color": "#2459c2",
+			"height": 2.6
+		},
+		{
+			"id": "turbina_mareomotriz",
+			"name": "Turbina mareomotriz",
+			"resource": "electricity",
+			"tier": 4,
+			"capacity": 1200,
+			"price": 270000,
+			"decay_minutes": 160,
+			"unlock_room": 6,
+			"color": "#d45a00",
+			"height": 2.6
+		},
+		{
+			"id": "sol_artificial",
+			"name": "Sol artificial",
+			"resource": "light",
+			"tier": 5,
+			"capacity": 8400,
+			"price": 6400000,
+			"decay_minutes": 200,
+			"unlock_room": 9,
+			"color": "#ff9d00",
+			"height": 3.0
+		},
+		{
+			"id": "planta_osmosis",
+			"name": "Planta de ósmosis",
+			"resource": "water",
+			"tier": 5,
+			"capacity": 6700,
+			"price": 5600000,
+			"decay_minutes": 200,
+			"unlock_room": 9,
+			"color": "#1f49a8",
+			"height": 3.0
+		},
+		{
+			"id": "planta_geotermica",
+			"name": "Planta geotérmica",
+			"resource": "electricity",
+			"tier": 5,
+			"capacity": 6200,
+			"price": 4000000,
+			"decay_minutes": 200,
+			"unlock_room": 9,
+			"color": "#bf4d00",
+			"height": 3.0
+		},
+		{
+			"id": "aurora_abisal",
+			"name": "Aurora abisal",
+			"resource": "light",
+			"tier": 6,
+			"capacity": 45000,
+			"price": 98000000,
+			"decay_minutes": 240,
+			"unlock_room": 12,
+			"color": "#ff8a00",
+			"height": 3.4
+		},
+		{
+			"id": "pradera_posidonia",
+			"name": "Pradera de posidonia",
+			"resource": "water",
+			"tier": 6,
+			"capacity": 36000,
+			"price": 86000000,
+			"decay_minutes": 240,
+			"unlock_room": 12,
+			"color": "#1a3c8f",
+			"height": 3.4
+		},
+		{
+			"id": "reactor_fusion",
+			"name": "Reactor de fusión compacto",
+			"resource": "electricity",
+			"tier": 6,
+			"capacity": 33000,
+			"price": 61000000,
+			"decay_minutes": 240,
+			"unlock_room": 12,
+			"color": "#a84000",
+			"height": 3.4
 		},
 		{
 			"id": "camara_descompresion",

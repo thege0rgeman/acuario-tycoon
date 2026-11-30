@@ -1,11 +1,24 @@
 {
-	"_fuente": "docs/ECONOMIA.md §7 y §14",
+	"_fuente": "docs/ECONOMIA.md §7, §14 y §15",
 	"settings": {
-		"stage_salaries": [25, 120, 600, 3000, 18000, 110000],
+		"stage_salaries": [
+			25,
+			120,
+			600,
+			3000,
+			18000,
+			110000
+		],
 		"hire_cost_salary_multiplier": 30,
 		"rank_salary_multiplier": 1.25,
 		"rank_speed_bonus": 0.15,
-		"rank_weights": [50, 25, 15, 7, 3],
+		"rank_weights": [
+			50,
+			25,
+			15,
+			7,
+			3
+		],
 		"candidates_per_role": 3,
 		"walk_cells_per_second": 2.0,
 		"work_seconds": 8.0,
@@ -15,14 +28,20 @@
 		"rest_at_oxygen": 0.2,
 		"rest_minutes_chamber": 2.0,
 		"rest_minutes_no_chamber": 6.0,
-		"spawn_cell": [10, 12]
+		"spawn_cell": [
+			14,
+			17
+		],
+		"workshop_unlock_corals": 4
 	},
 	"roles": [
 		{
 			"id": "buzo",
 			"name": "Buzo de mantenimiento",
 			"description": "Cuida los corales cuando bajan del 70 % de salud.",
-			"targets": ["coral"],
+			"targets": [
+				"coral"
+			],
 			"salary_multiplier": 1.0,
 			"group_payment_bonus": 0.0,
 			"color": "#ff9f1c"
@@ -31,7 +50,9 @@
 			"id": "tecnico",
 			"name": "Técnico",
 			"description": "Cuida focos, filtros y generadores cuando bajan del 70 %.",
-			"targets": ["equipment"],
+			"targets": [
+				"equipment"
+			],
 			"salary_multiplier": 1.0,
 			"group_payment_bonus": 0.0,
 			"color": "#5ec8ff"
@@ -40,23 +61,118 @@
 			"id": "guia",
 			"name": "Guía",
 			"description": "+15 % al pago de los grupos mientras no descansa.",
-			"targets": ["groups"],
+			"targets": [
+				"groups"
+			],
 			"salary_multiplier": 0.8,
 			"group_payment_bonus": 0.15,
 			"color": "#b6f25c"
 		}
 	],
 	"traits": [
-		{ "id": "pulmones", "name": "Pulmones de acero", "description": "+20 % velocidad", "weight": 10, "speed": 0.2 },
-		{ "id": "manitas", "name": "Manitas", "description": "−25 % tiempo de mantenimiento", "weight": 10, "work_time": -0.25 },
-		{ "id": "ahorrador", "name": "Ahorrador", "description": "−15 % sueldo", "weight": 10, "salary": -0.15 },
-		{ "id": "carismatico", "name": "Carismático", "description": "+5 % pago de los grupos", "weight": 10, "group_payment": 0.05 },
-		{ "id": "resistente", "name": "Resistente", "description": "el oxígeno dura un 30 % más", "weight": 10, "oxygen_duration": 0.3 },
-		{ "id": "siestas", "name": "Siestas exprés", "description": "descansa un 40 % más rápido", "weight": 10, "rest_speed": 0.4 },
-		{ "id": "polivalente", "name": "Polivalente", "description": "atiende corales y equipos", "weight": 10, "all_targets": true },
-		{ "id": "perfeccionista", "name": "Perfeccionista", "description": "actúa al 80 % de salud en vez del 70 %", "weight": 10, "care_threshold": 0.8 },
-		{ "id": "despistado", "name": "Despistado", "description": "−10 % velocidad, −30 % sueldo", "weight": 3, "speed": -0.1, "salary": -0.3 }
+		{
+			"id": "pulmones",
+			"name": "Pulmones de acero",
+			"description": "+20 % velocidad",
+			"weight": 10,
+			"speed": 0.2
+		},
+		{
+			"id": "manitas",
+			"name": "Manitas",
+			"description": "−25 % tiempo de mantenimiento",
+			"weight": 10,
+			"work_time": -0.25
+		},
+		{
+			"id": "ahorrador",
+			"name": "Ahorrador",
+			"description": "−15 % sueldo",
+			"weight": 10,
+			"salary": -0.15
+		},
+		{
+			"id": "carismatico",
+			"name": "Carismático",
+			"description": "+5 % pago de los grupos",
+			"weight": 10,
+			"group_payment": 0.05
+		},
+		{
+			"id": "resistente",
+			"name": "Resistente",
+			"description": "el oxígeno dura un 30 % más",
+			"weight": 10,
+			"oxygen_duration": 0.3
+		},
+		{
+			"id": "siestas",
+			"name": "Siestas exprés",
+			"description": "descansa un 40 % más rápido",
+			"weight": 10,
+			"rest_speed": 0.4
+		},
+		{
+			"id": "polivalente",
+			"name": "Polivalente",
+			"description": "atiende corales y equipos",
+			"weight": 10,
+			"all_targets": true
+		},
+		{
+			"id": "perfeccionista",
+			"name": "Perfeccionista",
+			"description": "actúa al 80 % de salud en vez del 70 %",
+			"weight": 10,
+			"care_threshold": 0.8
+		},
+		{
+			"id": "despistado",
+			"name": "Despistado",
+			"description": "−10 % velocidad, −30 % sueldo",
+			"weight": 3,
+			"speed": -0.1,
+			"salary": -0.3
+		}
 	],
-	"first_names": ["Marina", "Pau", "Nuria", "Iker", "Laia", "Joan", "Carla", "Álex", "Noa", "Marc", "Lucía", "Hugo", "Aina", "Bruno", "Sofía", "Leo", "Martina", "Oriol", "Irene", "Dani"],
-	"last_names": ["Coral", "Rius", "Mar", "Vidal", "Serra", "Font", "Roca", "Puig", "Navarro", "Costa", "Ortega", "Soler", "Marín", "Delgado", "Pons", "Bosch"]
+	"first_names": [
+		"Marina",
+		"Pau",
+		"Nuria",
+		"Iker",
+		"Laia",
+		"Joan",
+		"Carla",
+		"Álex",
+		"Noa",
+		"Marc",
+		"Lucía",
+		"Hugo",
+		"Aina",
+		"Bruno",
+		"Sofía",
+		"Leo",
+		"Martina",
+		"Oriol",
+		"Irene",
+		"Dani"
+	],
+	"last_names": [
+		"Coral",
+		"Rius",
+		"Mar",
+		"Vidal",
+		"Serra",
+		"Font",
+		"Roca",
+		"Puig",
+		"Navarro",
+		"Costa",
+		"Ortega",
+		"Soler",
+		"Marín",
+		"Delgado",
+		"Pons",
+		"Bosch"
+	]
 }

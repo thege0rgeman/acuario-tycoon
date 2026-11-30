@@ -2,7 +2,7 @@ extends Node
 ## Guardado local en JSON con versión de formato para futuras migraciones.
 
 const DataLoader = preload("res://scripts/core/data_loader.gd")
-const SAVE_VERSION := 4
+const SAVE_VERSION := 5
 
 var save_path: String = "user://save.json"
 var enabled: bool = true  # los tests lo desactivan para no tocar la partida real
@@ -73,6 +73,16 @@ static func migrate(data: Dictionary) -> Dictionary:
 	# los arrecifes iniciales si faltan, así que solo hay que subir la versión.
 	# v2 -> v3: sin equipos ni salud; from_dict pone los equipos iniciales y salud 100 %.
 	# v3 -> v4: sin empleados ni taller; from_dict los deja vacíos.
+	# v4 -> v5: la cuadrícula pasa de 20x20 a 30x30 centrada: todo se desplaza +5 casillas.
+	if version < 5 and data.has("state"):
+		var st: Dictionary = data["state"]
+		for r: Dictionary in st.get("reefs", []):
+			r["cell"] = [int(r["cell"][0]) + 5, int(r["cell"][1]) + 5]
+		for e: Dictionary in st.get("equipment", []):
+			e["cell"] = [int(e["cell"][0]) + 5, int(e["cell"][1]) + 5]
+		for w: Dictionary in st.get("staff", []):
+			var pos: Array = w.get("pos", [0, 0])
+			w["pos"] = [float(pos[0]) + 5.0, float(pos[1]) + 5.0]
 	if version < SAVE_VERSION:
 		data["version"] = SAVE_VERSION
 	return data

@@ -1,10 +1,10 @@
 {
-	"_fuente": "docs/ECONOMIA.md §2 (constantes globales), §3-4 (salud y exceso) y §12-13 (provisionales y correcciones)",
+	"_fuente": "docs/ECONOMIA.md §2 (constantes globales), §3-4 (salud y exceso), §12-13 y §15",
 	"R": 30,
 	"ticket_ratio": 0.35,
 	"coral_upkeep_ratio": 0.12,
 	"resource_bill": 1,
-	"staff_target_ratio": 0.10,
+	"staff_target_ratio": 0.1,
 	"recycle_refund": 0.25,
 	"start_money": 500,
 	"money_floor": 0,
@@ -14,5 +14,6 @@
 	"maintenance_cost_ratio": 0.05,
 	"care_alert_health": 0.5,
 	"health_floor": 0.4,
-	"group_ticket_share": 0.75
+	"group_ticket_share": 0.75,
+	"equipment_sell_refund": 0.5
 }

@@ -1,10 +1,60 @@
 {
-	"_fuente": "docs/ECONOMIA.md §14. Precio del rango siguiente = base_price x price_growth ^ rango_actual.",
+	"_fuente": "docs/ECONOMIA.md §14-15. Precio del rango siguiente = base_price x price_growth ^ rango_actual x factor de etapa (sueldo de la etapa / sueldo de la etapa 1). Rango máximo = ranks_per_stage x etapa, hasta max_rank.",
 	"upgrades": [
-		{ "id": "formacion", "name": "Formación", "description": "−10 % tiempo de trabajo por rango", "max_rank": 5, "base_price": 400, "price_growth": 1.8, "effect": "work_time", "per_rank": -0.10 },
-		{ "id": "equipo_buceo", "name": "Equipo de buceo de precisión", "description": "+10 % velocidad al caminar por rango", "max_rank": 5, "base_price": 400, "price_growth": 1.8, "effect": "walk_speed", "per_rank": 0.10 },
-		{ "id": "preventivo", "name": "Mantenimiento preventivo", "description": "−8 % degradación por rango", "max_rank": 5, "base_price": 400, "price_growth": 1.8, "effect": "decay", "per_rank": -0.08 },
-		{ "id": "kits", "name": "Kits de despliegue", "description": "−10 % tiempo de construcción de corales por rango", "max_rank": 5, "base_price": 400, "price_growth": 1.8, "effect": "build_time", "per_rank": -0.10 },
-		{ "id": "camara_mejorada", "name": "Cámara de descompresión mejorada", "description": "+20 % velocidad de descanso en la Cámara por rango", "max_rank": 5, "base_price": 400, "price_growth": 1.8, "effect": "rest_speed", "per_rank": 0.20 }
+		{
+			"id": "formacion",
+			"name": "Formación",
+			"description": "−5 % tiempo de trabajo por rango",
+			"max_rank": 10,
+			"base_price": 400,
+			"price_growth": 1.8,
+			"effect": "work_time",
+			"per_rank": -0.05,
+			"ranks_per_stage": 2
+		},
+		{
+			"id": "equipo_buceo",
+			"name": "Equipo de buceo de precisión",
+			"description": "+5 % velocidad al caminar por rango",
+			"max_rank": 10,
+			"base_price": 400,
+			"price_growth": 1.8,
+			"effect": "walk_speed",
+			"per_rank": 0.05,
+			"ranks_per_stage": 2
+		},
+		{
+			"id": "preventivo",
+			"name": "Mantenimiento preventivo",
+			"description": "−4 % degradación por rango",
+			"max_rank": 10,
+			"base_price": 400,
+			"price_growth": 1.8,
+			"effect": "decay",
+			"per_rank": -0.04,
+			"ranks_per_stage": 2
+		},
+		{
+			"id": "kits",
+			"name": "Kits de despliegue",
+			"description": "−5 % tiempo de construcción de corales por rango",
+			"max_rank": 10,
+			"base_price": 400,
+			"price_growth": 1.8,
+			"effect": "build_time",
+			"per_rank": -0.05,
+			"ranks_per_stage": 2
+		},
+		{
+			"id": "camara_mejorada",
+			"name": "Cámara de descompresión mejorada",
+			"description": "+10 % velocidad de descanso en la Cámara por rango",
+			"max_rank": 10,
+			"base_price": 400,
+			"price_growth": 1.8,
+			"effect": "rest_speed",
+			"per_rank": 0.1,
+			"ranks_per_stage": 2
+		}
 	]
 }

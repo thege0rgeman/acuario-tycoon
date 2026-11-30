@@ -4,6 +4,7 @@ extends Node
 ## Fórmulas: docs/ECONOMIA.md §2-4.
 
 const DataLoader = preload("res://scripts/core/data_loader.gd")
+const StaffLogic = preload("res://scripts/core/staff_logic.gd")
 
 const RESOURCES: Array[String] = ["electricity", "water", "light"]
 
@@ -33,6 +34,25 @@ var workshop: Dictionary = {}
 ## Candidatos a contratar por rol (no se guardan; se regeneran).
 var candidates: Dictionary = {}
 
+## Salas abiertas (1 = solo la Cúpula de entrada). El arrecife de la sala N es reefs[N-1].
+var rooms_open: int = 1
+## Etapa conocida (para avisar cuando suben los sueldos).
+var last_stage: int = 1
+
+## Ofertas de grupos (ids) y segundos que faltan para poder renovarlas.
+var offers: Array = []
+var renew_cooldown: float = 0.0
+var rng := RandomNumberGenerator.new()
+
+## Taller: visible a partir de 4 corales o la primera alerta; "visto" quita el aviso de nuevo.
+var workshop_unlocked: bool = false
+var workshop_seen: bool = false
+
+## Caché de cálculos derivados durante un tick (Economy la activa). Fuera de un tick
+## no se usa, así que modificar el estado a mano (tests, UI) nunca deja valores viejos.
+var _cache_on: bool = false
+var _cache: Dictionary = {}
+
 
 func _ready() -> void:
 	reset()
@@ -51,7 +71,38 @@ func reset() -> void:
 	next_staff_id = 1
 	workshop = {}
 	candidates = {}
+	rooms_open = 1
+	last_stage = stage()
+	offers = []
+	renew_cooldown = 0.0
+	refill_offers()
+	workshop_unlocked = false
+	workshop_seen = false
 	_emit_all()
+
+
+func begin_cache() -> void:
+	_cache.clear()
+	_cache_on = true
+
+
+func end_cache() -> void:
+	_cache_on = false
+	_cache.clear()
+
+
+func invalidate_cache() -> void:
+	_cache.clear()
+
+
+func _cached(key: String) -> Variant:
+	return _cache.get(key) if _cache_on else null
+
+
+func _store(key: String, value: Variant) -> Variant:
+	if _cache_on:
+		_cache[key] = value
+	return value
 
 
 ## Constante global de data/economy.json (docs/ECONOMIA.md §2).
@@ -85,6 +136,109 @@ func add_science(amount: float) -> void:
 func add_popularity(amount: float) -> void:
 	popularity = maxf(0.0, popularity + amount)
 	Events.popularity_changed.emit(popularity)
+
+
+# --- Salas (docs/ECONOMIA.md §5) ------------------------------------------------
+
+func room_data(room_number: int) -> Dictionary:
+	var rooms := DataLoader.rooms()
+	if room_number < 1 or room_number > rooms.size():
+		return {}
+	return rooms[room_number - 1]
+
+
+func room_count() -> int:
+	return DataLoader.rooms().size()
+
+
+## Siguiente sala por abrir, o -1 si ya están todas.
+func next_room() -> int:
+	return rooms_open + 1 if rooms_open < room_count() else -1
+
+
+## "" si se puede abrir la siguiente sala, o el motivo.
+func room_lock_reason() -> String:
+	var n := next_room()
+	if n < 0:
+		return "Todas las salas abiertas"
+	var room := room_data(n)
+	if attraction_capacity() < float(room["min_attraction"]):
+		return "Falta Atractivo"
+	if not can_afford(float(room["price"])):
+		return "Falta dinero"
+	return ""
+
+
+## Progreso hacia la siguiente sala (0..1): el menor de dinero y Atractivo.
+func next_room_progress() -> float:
+	var n := next_room()
+	if n < 0:
+		return 1.0
+	var room := room_data(n)
+	var p_money := 1.0 if float(room["price"]) <= 0.0 else clampf(money / float(room["price"]), 0.0, 1.0)
+	var p_att := 1.0 if float(room["min_attraction"]) <= 0.0 else clampf(attraction_capacity() / float(room["min_attraction"]), 0.0, 1.0)
+	return minf(p_money, p_att)
+
+
+func open_room() -> bool:
+	if room_lock_reason() != "":
+		return false
+	var n := next_room()
+	var room := room_data(n)
+	spend_money(float(room["price"]))
+	rooms_open = n
+	var cell: Array = room["reef_cell"]
+	reefs.append(_new_reef(DataLoader.room_reef_type(), Vector2i(int(cell[0]), int(cell[1]))))
+	invalidate_cache()
+	Events.room_opened.emit(n)
+	check_stage()
+	refill_offers()
+	return true
+
+
+## Suma de un efecto de las salas abiertas (p. ej. "group_slots", "ticket", "water_capacity").
+func room_effect(key: String) -> float:
+	var total := 0.0
+	for i in rooms_open:
+		total += float((room_data(i + 1).get("effects", {}) as Dictionary).get(key, 0.0))
+	return total
+
+
+## Un coral o equipo está desbloqueado si su sala ya está abierta.
+func is_unlocked(item: Dictionary) -> bool:
+	return int(item.get("unlock_room", 1)) <= rooms_open
+
+
+## Etapa = tier de coral más alto desbloqueado (ECONOMIA.md §7, §15).
+func stage() -> int:
+	var best := 1
+	for id: String in DataLoader.corals():
+		var c: Dictionary = DataLoader.corals()[id]
+		if is_unlocked(c):
+			best = maxi(best, int(c["tier"]))
+	return best
+
+
+## Avisa si la etapa ha subido (los sueldos y las mejoras del taller escalan con ella).
+func check_stage() -> void:
+	var s := stage()
+	if s != last_stage:
+		var old := last_stage
+		last_stage = s
+		candidates = {}  # los candidatos se regeneran con los sueldos de la nueva etapa
+		Events.stage_changed.emit(old, s)
+
+
+## Casillas que ocupan (o ocuparán) los arrecifes de todas las salas.
+func all_room_cells() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var size_cells: Array = DataLoader.reef_types()[DataLoader.room_reef_type()]["size_cells"]
+	for room: Dictionary in DataLoader.rooms():
+		var c: Array = room["reef_cell"]
+		for z in int(size_cells[1]):
+			for x in int(size_cells[0]):
+				out.append(Vector2i(int(c[0]) + x, int(c[1]) + z))
+	return out
 
 
 # --- Cuadrícula ----------------------------------------------------------------
@@ -121,6 +275,8 @@ func is_cell_free(cell: Vector2i, ignore_equipment: int = -1) -> bool:
 	for r in reefs.size():
 		if cell in reef_cells(r):
 			return false
+	if cell in all_room_cells():
+		return false  # reservado para el arrecife de una sala futura
 	var at := equipment_at(cell)
 	return at == -1 or at == ignore_equipment
 
@@ -140,6 +296,21 @@ func needs_care(health: float) -> bool:
 
 
 ## Cuántos corales construidos y equipos necesitan mantenimiento.
+## El Taller aparece con workshop_unlock_corals corales o la primera alerta de cuidados.
+func check_workshop_unlock() -> void:
+	if workshop_unlocked:
+		return
+	var corals := 0
+	for reef: Dictionary in reefs:
+		for slot: Dictionary in reef["slots"]:
+			if not slot.is_empty():
+				corals += 1
+	var care := care_needed()
+	if corals >= int(DataLoader.staff_settings().get("workshop_unlock_corals", 4)) or int(care["corals"]) + int(care["equipment"]) > 0:
+		workshop_unlocked = true
+		Events.workshop_unlocked.emit()
+
+
 func care_needed() -> Dictionary:
 	var corals := 0
 	for reef: Dictionary in reefs:
@@ -173,6 +344,7 @@ func is_built(slot: Dictionary) -> bool:
 func can_place_coral(reef_index: int, slot_index: int, coral_id: String) -> bool:
 	var coral: Dictionary = DataLoader.corals().get(coral_id, {})
 	return not coral.is_empty() \
+		and is_unlocked(coral) \
 		and is_valid_slot(reef_index, slot_index) \
 		and get_slot(reef_index, slot_index).is_empty() \
 		and can_afford(float(coral["price"]))
@@ -183,8 +355,29 @@ func place_coral(reef_index: int, slot_index: int, coral_id: String) -> bool:
 		return false
 	var coral: Dictionary = DataLoader.corals()[coral_id]
 	spend_money(float(coral["price"]))
-	var build := float(coral["build_seconds"]) * maxf(0.1, 1.0 + workshop_effect("build_time"))
+	var build := float(coral["build_seconds"]) * maxf(0.1, 1.0 + workshop_effect("build_time") + room_effect("build_time"))
 	reefs[reef_index]["slots"][slot_index] = {"coral": coral_id, "build_left": build, "build_total": build, "health": 1.0}
+	invalidate_cache()
+	Events.coral_placed.emit(reef_index, slot_index)
+	return true
+
+
+func coral_recycle_refund(reef_index: int, slot_index: int) -> float:
+	var slot := get_slot(reef_index, slot_index)
+	if slot.is_empty():
+		return 0.0
+	return float(DataLoader.corals()[slot["coral"]]["price"]) * econ("recycle_refund")
+
+
+## Reciclar (esquejes): libera la ranura y devuelve recycle_refund del precio (§2, §15).
+func recycle_coral(reef_index: int, slot_index: int) -> bool:
+	var slot := get_slot(reef_index, slot_index)
+	if slot.is_empty():
+		return false
+	var refund := coral_recycle_refund(reef_index, slot_index)
+	reefs[reef_index]["slots"][slot_index] = {}
+	add_money(refund)
+	invalidate_cache()
 	Events.coral_placed.emit(reef_index, slot_index)
 	return true
 
@@ -219,12 +412,15 @@ func coral_attraction(slot: Dictionary, production_mult: float = -1.0) -> float:
 
 ## Atractivo/s total que generan los corales construidos (con salud y penalizaciones).
 func attraction_capacity() -> float:
+	var c: Variant = _cached("att_cap")
+	if c != null:
+		return c
 	var mult := production_multiplier()
 	var total := 0.0
 	for reef: Dictionary in reefs:
 		for slot: Dictionary in reef["slots"]:
 			total += coral_attraction(slot, mult)
-	return total
+	return _store("att_cap", total)
 
 
 ## Atractivo nominal (sin salud ni penalizaciones).
@@ -240,12 +436,15 @@ func nominal_attraction() -> float:
 ## Atractivo escalado por salud: base del mantenimiento (ECONOMIA.md §13).
 ## Un coral que rinde al 30 % paga el 30 % del mantenimiento.
 func upkeep_attraction() -> float:
+	var c: Variant = _cached("upkeep_att")
+	if c != null:
+		return c
 	var total := 0.0
 	for reef: Dictionary in reefs:
 		for slot: Dictionary in reef["slots"]:
 			if is_built(slot):
 				total += float(DataLoader.corals()[slot["coral"]]["attraction_per_second"]) * health_output(float(slot["health"]))
-	return total
+	return _store("upkeep_att", total)
 
 
 ## Atractivo/s que piden los grupos activos (comparten la capacidad).
@@ -297,7 +496,7 @@ func equipment_data(index: int) -> Dictionary:
 
 func can_place_equipment(type_id: String, cell: Vector2i) -> bool:
 	var data: Dictionary = DataLoader.equipment_types().get(type_id, {})
-	return not data.is_empty() and is_cell_free(cell) and can_afford(float(data["price"]))
+	return not data.is_empty() and is_unlocked(data) and is_cell_free(cell) and can_afford(float(data["price"]))
 
 
 func place_equipment(type_id: String, cell: Vector2i) -> bool:
@@ -305,6 +504,34 @@ func place_equipment(type_id: String, cell: Vector2i) -> bool:
 		return false
 	spend_money(float(DataLoader.equipment_types()[type_id]["price"]))
 	equipment.append({"type": type_id, "cell": cell, "health": 1.0})
+	invalidate_cache()
+	Events.equipment_changed.emit()
+	return true
+
+
+func equipment_sell_refund(index: int) -> float:
+	return float(equipment_data(index)["price"]) * econ("equipment_sell_refund")
+
+
+## Vender un equipo devuelve equipment_sell_refund del precio (§15). Los empleados
+## sueltan sus tareas de equipos (los índices cambian) y las vuelven a pedir.
+func sell_equipment(index: int) -> bool:
+	if index < 0 or index >= equipment.size():
+		return false
+	var refund := equipment_sell_refund(index)
+	equipment.remove_at(index)
+	for e: Dictionary in staff:
+		var queue: Array = e["queue"]
+		var had := false
+		for t: Dictionary in queue:
+			had = had or t["kind"] == "equipment"
+		if had:
+			queue.clear()
+			e["work_left"] = 0.0
+			if e["state"] == "walking" or e["state"] == "working":
+				e["state"] = "idle"
+	add_money(refund)
+	invalidate_cache()
 	Events.equipment_changed.emit()
 	return true
 
@@ -336,6 +563,13 @@ func maintain_equipment(index: int) -> bool:
 ## (un coral al 30 % consume el 30 %, ECONOMIA.md §13). Electricidad: depende de la
 ## Luz y el Agua usadas (los focos y filtros consumen al trabajar).
 func resource_used(resource: String) -> float:
+	var c: Variant = _cached("used_" + resource)
+	if c != null:
+		return c
+	return _store("used_" + resource, _resource_used(resource))
+
+
+func _resource_used(resource: String) -> float:
 	match resource:
 		"light", "water":
 			var total := 0.0
@@ -353,14 +587,21 @@ func resource_used(resource: String) -> float:
 
 ## Capacidad instalada (con salud). Si falta Electricidad, focos y filtros rinden menos.
 func resource_capacity(resource: String) -> float:
+	var c: Variant = _cached("cap_" + resource)
+	if c != null:
+		return c
 	var total := 0.0
 	for e: Dictionary in equipment:
 		var data: Dictionary = DataLoader.equipment_types()[e["type"]]
 		if data["resource"] == resource:
 			total += float(data["capacity"]) * health_output(float(e["health"]))
+	if resource == "water":
+		total *= 1.0 + room_effect("water_capacity")
+	elif resource == "electricity":
+		total *= 1.0 + room_effect("electricity_capacity")
 	if resource != "electricity":
 		total *= overload_multiplier("electricity")
-	return total
+	return _store("cap_" + resource, total)
 
 
 ## Uso / capacidad (1.0 = al 100 %).
@@ -395,7 +636,7 @@ func production_multiplier() -> float:
 func ticket_income_per_minute() -> float:
 	var reserved := minf(attraction_used(), attraction_capacity())
 	var ticketed := attraction_free() + reserved * econ("group_ticket_share")
-	return ticketed * econ("R") * econ("ticket_ratio")
+	return ticketed * econ("R") * econ("ticket_ratio") * (1.0 + room_effect("ticket"))
 
 
 ## Mantenimiento de un tipo de coral sano (para la tarjeta de CONSTRUIR).
@@ -423,7 +664,7 @@ func resource_bill_per_minute() -> float:
 func salaries_per_minute() -> float:
 	var total := 0.0
 	for e: Dictionary in staff:
-		total += float(e["salary"])
+		total += StaffLogic.employee_salary(e)
 	return total
 
 
@@ -462,7 +703,7 @@ func base_group_payment(group_id: String) -> float:
 
 ## Pago real al terminar: el base más el bonus de Guías y rasgos de la plantilla.
 func group_payment(group_id: String) -> float:
-	return base_group_payment(group_id) * (1.0 + staff_group_bonus())
+	return base_group_payment(group_id) * (1.0 + staff_group_bonus() + room_effect("group_payment"))
 
 
 ## Bonus al pago de los grupos de los empleados que no están descansando (Guía +15 %, Carismático +5 %).
@@ -493,13 +734,20 @@ func workshop_effect(effect: String) -> float:
 	return total
 
 
-## Precio del rango siguiente = base_price x price_growth ^ rango_actual. -1 si ya está al máximo.
+## Rango máximo disponible ahora: ranks_per_stage x etapa, hasta max_rank (§15, D1).
+func upgrade_max_rank(upgrade_id: String) -> int:
+	var u: Dictionary = DataLoader.workshop_upgrades()[upgrade_id]
+	return mini(int(u["max_rank"]), int(u.get("ranks_per_stage", u["max_rank"])) * stage())
+
+
+## Precio del rango siguiente = base_price x price_growth ^ rango_actual x factor de etapa.
+## -1 si ya está al máximo disponible.
 func upgrade_price(upgrade_id: String) -> float:
 	var u: Dictionary = DataLoader.workshop_upgrades()[upgrade_id]
 	var rank := workshop_rank(upgrade_id)
-	if rank >= int(u["max_rank"]):
+	if rank >= upgrade_max_rank(upgrade_id):
 		return -1.0
-	return float(u["base_price"]) * pow(float(u["price_growth"]), rank)
+	return float(u["base_price"]) * pow(float(u["price_growth"]), rank) * StaffLogic.stage_factor()
 
 
 func buy_upgrade(upgrade_id: String) -> bool:
@@ -512,7 +760,70 @@ func buy_upgrade(upgrade_id: String) -> bool:
 
 
 func group_slots() -> int:
-	return int(DataLoader.visitor_settings().get("group_slots", 1))
+	return int(DataLoader.visitor_settings().get("group_slots", 1)) + int(room_effect("group_slots"))
+
+
+# --- Ofertas de grupos (§15) -----------------------------------------------------
+
+## Grupos desbloqueados por popularidad.
+func unlocked_groups() -> Array:
+	var out: Array = []
+	for id: String in DataLoader.visitor_groups():
+		if popularity >= float(DataLoader.visitor_groups()[id].get("min_popularity", 0)):
+			out.append(id)
+	return out
+
+
+## Oferta aleatoria entre los grupos desbloqueados. Evita repetir los que ya están en la
+## lista si hay variedad, y si ninguna oferta cabe en el Atractivo actual, elige una que quepa
+## (para que el jugador nunca se quede sin nada que aceptar durante los 2 min de espera).
+func _random_offer() -> String:
+	var pool := unlocked_groups()
+	if pool.is_empty():
+		return ""
+	var fresh := pool.filter(func(id: String) -> bool: return not offers.has(id))
+	if not fresh.is_empty():
+		pool = fresh
+	var cap := attraction_capacity()
+	var fits := func(id: String) -> bool: return float(DataLoader.visitor_groups()[id]["required_attraction"]) <= cap
+	if not offers.any(fits):
+		var fitting := unlocked_groups().filter(fits)
+		if not fitting.is_empty():
+			pool = fitting
+	return str(pool[rng.randi_range(0, pool.size() - 1)])
+
+
+## Completa la lista hasta offer_count ofertas.
+func refill_offers() -> void:
+	var count := int(DataLoader.visitor_settings().get("offer_count", 4))
+	while offers.size() < count:
+		var id := _random_offer()
+		if id == "":
+			break
+		offers.append(id)
+	Events.offers_changed.emit()
+
+
+## Acepta la oferta i: empieza el grupo y la oferta se repone al momento.
+func accept_offer(index: int) -> bool:
+	if index < 0 or index >= offers.size():
+		return false
+	if not start_group(str(offers[index])):
+		return false
+	offers.remove_at(index)
+	offers.insert(index, _random_offer())
+	Events.offers_changed.emit()
+	return true
+
+
+## Cambia las 4 ofertas. Gratis, pero luego hay que esperar renew_cooldown_seconds.
+func renew_offers() -> bool:
+	if renew_cooldown > 0.0:
+		return false
+	offers = []
+	refill_offers()
+	renew_cooldown = float(DataLoader.visitor_settings().get("renew_cooldown_seconds", 120))
+	return true
 
 
 ## Velocidad a la que avanzan los grupos: 1 si hay Atractivo de sobra, menos si falta.
@@ -566,6 +877,12 @@ func to_dict() -> Dictionary:
 		"staff": _staff_to_save(),
 		"next_staff_id": next_staff_id,
 		"workshop": workshop.duplicate(),
+		"rooms_open": rooms_open,
+		"last_stage": last_stage,
+		"offers": offers.duplicate(),
+		"renew_cooldown": renew_cooldown,
+		"workshop_unlocked": workshop_unlocked,
+		"workshop_seen": workshop_seen,
 	}
 
 
@@ -612,6 +929,16 @@ func from_dict(d: Dictionary) -> void:
 	for id: String in saved_workshop:
 		if DataLoader.workshop_upgrades().has(id):
 			workshop[id] = clampi(int(saved_workshop[id]), 0, int(DataLoader.workshop_upgrades()[id]["max_rank"]))
+	rooms_open = clampi(int(d.get("rooms_open", 1)), 1, room_count())
+	last_stage = int(d.get("last_stage", stage()))
+	offers = []
+	for id in d.get("offers", []):
+		if DataLoader.visitor_groups().has(str(id)):
+			offers.append(str(id))
+	renew_cooldown = float(d.get("renew_cooldown", 0.0))
+	refill_offers()
+	workshop_unlocked = bool(d.get("workshop_unlocked", not staff.is_empty()))
+	workshop_seen = bool(d.get("workshop_seen", workshop_unlocked))
 	candidates = {}
 	_emit_all()
 	Events.staff_changed.emit()
@@ -646,10 +973,8 @@ func _staff_from_save(list: Array) -> void:
 
 
 func _initial_reefs() -> Array:
-	var out: Array = []
-	for r: Dictionary in DataLoader.initial_reefs():
-		out.append(_new_reef(str(r["type"]), Vector2i(int(r["cell"][0]), int(r["cell"][1]))))
-	return out
+	var cell: Array = room_data(1)["reef_cell"]
+	return [_new_reef(DataLoader.room_reef_type(), Vector2i(int(cell[0]), int(cell[1])))]
 
 
 func _initial_equipment() -> Array:

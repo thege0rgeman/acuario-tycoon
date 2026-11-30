@@ -1,7 +1,9 @@
 {
-	"_fuente": "docs/ECONOMIA.md §6. Pago = required_attraction x (duration_seconds / 60) x R x bonus.",
+	"_fuente": "docs/ECONOMIA.md §6 y §15. Pago = required_attraction x (duration_seconds / 60) x R x bonus.",
 	"settings": {
-		"group_slots": 1
+		"group_slots": 1,
+		"offer_count": 4,
+		"renew_cooldown_seconds": 120
 	},
 	"groups": [
 		{
@@ -36,6 +38,105 @@
 			"popularity": 3,
 			"min_popularity": 10,
 			"color": "#ffffff"
+		},
+		{
+			"id": "buceadores",
+			"name": "Buceadores",
+			"required_attraction": 120,
+			"duration_seconds": 180,
+			"bonus": 1.1,
+			"science": 10,
+			"popularity": 5,
+			"min_popularity": 25,
+			"color": "#3fe0c5"
+		},
+		{
+			"id": "fotografos",
+			"name": "Fotógrafos",
+			"required_attraction": 400,
+			"duration_seconds": 240,
+			"bonus": 1.2,
+			"science": 18,
+			"popularity": 7,
+			"min_popularity": 60,
+			"color": "#c9a7ff"
+		},
+		{
+			"id": "cientificos",
+			"name": "Científicos",
+			"required_attraction": 1200,
+			"duration_seconds": 300,
+			"bonus": 1.2,
+			"science": 60,
+			"popularity": 8,
+			"min_popularity": 120,
+			"color": "#88ccff"
+		},
+		{
+			"id": "influencers",
+			"name": "Influencers",
+			"required_attraction": 4000,
+			"duration_seconds": 300,
+			"bonus": 1.3,
+			"science": 40,
+			"popularity": 20,
+			"min_popularity": 250,
+			"color": "#ff6fb5"
+		},
+		{
+			"id": "vip",
+			"name": "Grupo VIP",
+			"required_attraction": 12000,
+			"duration_seconds": 360,
+			"bonus": 1.3,
+			"science": 70,
+			"popularity": 15,
+			"min_popularity": 500,
+			"color": "#ffd700"
+		},
+		{
+			"id": "boda",
+			"name": "Boda submarina",
+			"required_attraction": 40000,
+			"duration_seconds": 480,
+			"bonus": 1.4,
+			"science": 100,
+			"popularity": 30,
+			"min_popularity": 900,
+			"color": "#fff0f5"
+		},
+		{
+			"id": "congreso",
+			"name": "Congreso internacional",
+			"required_attraction": 120000,
+			"duration_seconds": 600,
+			"bonus": 1.4,
+			"science": 250,
+			"popularity": 40,
+			"min_popularity": 1500,
+			"color": "#9ad0c2"
+		},
+		{
+			"id": "documental",
+			"name": "Documental de TV",
+			"required_attraction": 400000,
+			"duration_seconds": 720,
+			"bonus": 1.5,
+			"science": 400,
+			"popularity": 80,
+			"min_popularity": 2500,
+			"color": "#ff7a6b"
+		},
+		{
+			"id": "expedicion",
+			"name": "Expedición oceanográfica",
+			"required_attraction": 800000,
+			"duration_seconds": 900,
+			"bonus": 1.5,
+			"science": 900,
+			"popularity": 100,
+			"min_popularity": 4000,
+			"color": "#5fa8ff"
 		}
 	]
 }

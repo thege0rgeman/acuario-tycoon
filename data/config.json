@@ -8,8 +8,8 @@
 		"popularity": 0
 	},
 	"world": {
-		"grid_width": 20,
-		"grid_depth": 20,
+		"grid_width": 30,
+		"grid_depth": 30,
 		"cell_size": 2.0,
 		"sand_jitter": 0.06,
 		"sand_color": "#d8c48e",

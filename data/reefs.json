@@ -4,12 +4,12 @@
 			"id": "arrecife_basico",
 			"name": "Arrecife",
 			"slots": 4,
-			"size_cells": [2, 2],
+			"size_cells": [
+				2,
+				2
+			],
 			"height": 0.4,
 			"color": "#8a9099"
 		}
-	],
-	"initial_reefs": [
-		{ "type": "arrecife_basico", "cell": [9, 9] }
 	]
 }

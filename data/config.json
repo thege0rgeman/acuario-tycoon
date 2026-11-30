@@ -1,0 +1,28 @@
+{
+	"simulation": {
+		"ticks_per_second": 4,
+		"autosave_seconds": 30
+	},
+	"start": {
+		"money": 500,
+		"science": 0,
+		"popularity": 0
+	},
+	"world": {
+		"grid_width": 20,
+		"grid_depth": 20,
+		"cell_size": 2.0,
+		"sand_jitter": 0.06,
+		"sand_color": "#d8c48e",
+		"grid_line_color": "#ffffff40"
+	},
+	"camera": {
+		"pitch_degrees": -35.264,
+		"yaw_degrees": 45.0,
+		"distance": 80.0,
+		"zoom_start": 28.0,
+		"zoom_min": 8.0,
+		"zoom_max": 60.0,
+		"wheel_step": 1.1
+	}
+}

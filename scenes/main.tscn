@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/world/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/world/sand_grid.gd" id="2_grid"]
+[ext_resource type="Script" path="res://scripts/world/iso_camera.gd" id="3_cam"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="4_hud"]
+
+[sub_resource type="Environment" id="Environment_sea"]
+background_mode = 1
+background_color = Color(0.0431, 0.1176, 0.1765, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.45, 0.68, 0.85, 1)
+ambient_light_energy = 0.55
+tonemap_mode = 2
+fog_enabled = true
+fog_light_color = Color(0.05, 0.22, 0.33, 1)
+fog_density = 0.006
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_sea")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 20, 0)
+light_color = Color(0.75, 0.92, 1, 1)
+light_energy = 1.1
+shadow_enabled = true
+
+[node name="SandGrid" type="Node3D" parent="."]
+script = ExtResource("2_grid")
+
+[node name="IsoCamera" type="Camera3D" parent="."]
+projection = 1
+size = 28.0
+current = true
+script = ExtResource("3_cam")
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="HUD" parent="UI" instance=ExtResource("4_hud")]

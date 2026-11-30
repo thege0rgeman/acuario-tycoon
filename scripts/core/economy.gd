@@ -35,6 +35,7 @@ func advance(seconds: float) -> int:
 func _simulate_tick(dt: float) -> void:
 	tick_count += 1
 	_update_corals(dt)
+	_update_health(dt)
 	_update_groups(dt)
 	_apply_cashflow(dt)
 	Events.sim_tick.emit(dt)
@@ -51,6 +52,24 @@ func _update_corals(dt: float) -> void:
 			slot["build_left"] = maxf(0.0, float(slot["build_left"]) - dt)
 			if float(slot["build_left"]) <= 0.0:
 				Events.coral_built.emit(r, s)
+
+
+## Desgaste: la salud baja de 1 a 0 en decay_minutes (docs/ECONOMIA.md §3).
+func _update_health(dt: float) -> void:
+	var corals := DataLoader.corals()
+	for reef: Dictionary in GameState.reefs:
+		for slot: Dictionary in reef["slots"]:
+			if GameState.is_built(slot):
+				slot["health"] = _decay(float(slot["health"]), float(corals[slot["coral"]].get("decay_minutes", 0)), dt)
+	var types := DataLoader.equipment_types()
+	for e: Dictionary in GameState.equipment:
+		e["health"] = _decay(float(e["health"]), float(types[e["type"]].get("decay_minutes", 0)), dt)
+
+
+func _decay(health: float, minutes: float, dt: float) -> float:
+	if minutes <= 0.0:
+		return health
+	return maxf(0.0, health - dt / (minutes * 60.0))
 
 
 ## Avanza las visitas. Si falta Atractivo, avanzan más despacio (no se paran de golpe).

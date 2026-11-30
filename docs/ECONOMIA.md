@@ -165,3 +165,18 @@ Por qué incentiva sin agobiar: al final de la partida la espera entre salas es 
 ## 11. Cómo reajustar
 
 Todo el ritmo depende de 4 números en `tools/sim_economia.py`: payback de cada coral (`TIERS`), `ROOM_PRICE_MULT`, `ROOM_GROWTH` y `ATT_REQ_FILL`. Para un juego más corto, bajar paybacks; más largo, subirlos. Después de cambiar, ejecutar `python tools/sim_economia.py 0.7` (buen jugador) y `0.4` (casual) y copiar los valores a `data/`.
+
+## 12. Valores provisionales (Fase 2, pendientes de validar por Jordi)
+
+Números que el resto del documento no fija y que se han elegido al implementar la Fase 2. Están en `data/` y se pueden cambiar sin tocar código.
+
+| Valor | Dónde | Provisional | Motivo |
+|---|---|---|---|
+| Degradación del Cuerno de ciervo | `corals.json` `decay_minutes` | 28 min | Interpolado entre tier 1 (20 min) y tier 6 (60 min): 20 + 8·(tier-1) |
+| Degradación de los equipos | `equipment.json` `decay_minutes` | 2× la del coral de su tier (40 / 56 min) | El §3 solo fija corales; así hay menos mantenimiento manual antes de tener empleados |
+| Coste del mantenimiento manual | `economy.json` `maintenance_cost_ratio` | 5 % del precio | Petición de Jordi; en la Fase 3 lo harán los empleados |
+| Alerta "necesitan cuidados" | `economy.json` `care_alert_health` | salud < 50 % | Coincide con el punto en que el coral empieza a rendir menos (§3) |
+| Exceso por encima del 150 % | `economy.json` `overload_linear_until`, `overload_min_output` | x0,5 · 1,5 / ratio, mínimo x0,1 | El §4 fija 110 % → -10 % y 150 % → -50 % y "nunca se para del todo" |
+| Exceso de Luz y Agua a la vez | código (`production_multiplier`) | se multiplican | Faltar ambos castiga más que faltar uno |
+| Exceso de Electricidad | código (`resource_capacity`) | reduce la capacidad de focos y filtros | La electricidad alimenta los equipos que dan Luz y Agua |
+| Mantenimiento de un coral degradado | código (`expenses_per_minute`) | se paga sobre el Atractivo nominal | Se paga aunque el coral rinda menos |

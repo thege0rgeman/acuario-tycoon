@@ -2,7 +2,7 @@ extends Node
 ## Guardado local en JSON con versión de formato para futuras migraciones.
 
 const DataLoader = preload("res://scripts/core/data_loader.gd")
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
 
 var save_path: String = "user://save.json"
 var enabled: bool = true  # los tests lo desactivan para no tocar la partida real
@@ -71,6 +71,7 @@ static func migrate(data: Dictionary) -> Dictionary:
 	var version := int(data.get("version", 0))
 	# v1 -> v2: la v1 no tenía arrecifes ni grupos; GameState.from_dict deja
 	# los arrecifes iniciales si faltan, así que solo hay que subir la versión.
+	# v2 -> v3: sin equipos ni salud; from_dict pone los equipos iniciales y salud 100 %.
 	if version < SAVE_VERSION:
 		data["version"] = SAVE_VERSION
 	return data

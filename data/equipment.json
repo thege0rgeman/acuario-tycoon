@@ -1,0 +1,86 @@
+{
+	"_fuente": "docs/ECONOMIA.md §4. Equipos de tier 1 y 2. resource: light | water | electricity.",
+	"settings": {
+		"electricity_per_light": 0.5,
+		"electricity_per_water": 0.3
+	},
+	"initial_equipment": [
+		{ "type": "foco_led", "cell": [12, 9] },
+		{ "type": "filtro_basico", "cell": [12, 10] },
+		{ "type": "generador_pequeno", "cell": [12, 11] }
+	],
+	"equipment": [
+		{
+			"id": "foco_led",
+			"name": "Foco LED",
+			"resource": "light",
+			"tier": 1,
+			"capacity": 15,
+			"price": 150,
+			"decay_minutes": 40,
+			"unlock_room": 1,
+			"color": "#ffe27a",
+			"height": 1.0
+		},
+		{
+			"id": "filtro_basico",
+			"name": "Filtro básico",
+			"resource": "water",
+			"tier": 1,
+			"capacity": 12,
+			"price": 130,
+			"decay_minutes": 40,
+			"unlock_room": 1,
+			"color": "#4fa8ff",
+			"height": 1.0
+		},
+		{
+			"id": "generador_pequeno",
+			"name": "Generador pequeño",
+			"resource": "electricity",
+			"tier": 1,
+			"capacity": 11,
+			"price": 95,
+			"decay_minutes": 40,
+			"unlock_room": 1,
+			"color": "#ff9f43",
+			"height": 1.0
+		},
+		{
+			"id": "panel_luz",
+			"name": "Panel de luz",
+			"resource": "light",
+			"tier": 2,
+			"capacity": 68,
+			"price": 2300,
+			"decay_minutes": 56,
+			"unlock_room": 2,
+			"color": "#ffd23f",
+			"height": 1.8
+		},
+		{
+			"id": "skimmer",
+			"name": "Skimmer",
+			"resource": "water",
+			"tier": 2,
+			"capacity": 54,
+			"price": 2000,
+			"decay_minutes": 56,
+			"unlock_room": 2,
+			"color": "#2f86e8",
+			"height": 1.8
+		},
+		{
+			"id": "turbina_corriente",
+			"name": "Turbina de corriente",
+			"resource": "electricity",
+			"tier": 2,
+			"capacity": 50,
+			"price": 1400,
+			"decay_minutes": 56,
+			"unlock_room": 2,
+			"color": "#ff7f11",
+			"height": 1.8
+		}
+	]
+}

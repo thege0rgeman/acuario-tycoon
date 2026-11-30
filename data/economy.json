@@ -1,5 +1,5 @@
 {
-	"_fuente": "docs/ECONOMIA.md §2 (constantes globales)",
+	"_fuente": "docs/ECONOMIA.md §2 (constantes globales), §3-4 (salud y exceso) y §12 (provisionales)",
 	"R": 30,
 	"ticket_ratio": 0.35,
 	"coral_upkeep_ratio": 0.12,
@@ -7,5 +7,10 @@
 	"staff_target_ratio": 0.10,
 	"recycle_refund": 0.25,
 	"start_money": 500,
-	"money_floor": 0
+	"money_floor": 0,
+	"health_full_output_above": 0.5,
+	"overload_linear_until": 1.5,
+	"overload_min_output": 0.1,
+	"maintenance_cost_ratio": 0.05,
+	"care_alert_health": 0.5
 }

@@ -1,16 +1,22 @@
 extends Node
-## Estado de la partida: recursos, arrecifes con sus corales y grupos de visitantes.
-## Las reglas de "qué se puede hacer" viven aquí; el paso del tiempo, en Economy.
+## Estado de la partida: dinero, arrecifes con corales, equipos de infraestructura y grupos.
+## Las reglas ("qué se puede hacer" y "cuánto rinde") viven aquí; el paso del tiempo, en Economy.
+## Fórmulas: docs/ECONOMIA.md §2-4.
 
 const DataLoader = preload("res://scripts/core/data_loader.gd")
+
+const RESOURCES: Array[String] = ["electricity", "water", "light"]
 
 var money: float = 0.0
 var science: float = 0.0
 var popularity: float = 0.0
 
 ## Arrecifes: [{ "type": String, "cell": Vector2i, "slots": [ranura, ...] }]
-## Ranura vacía = {}. Ocupada = { "coral": id, "build_left": segundos que faltan }.
+## Ranura vacía = {}. Ocupada = { "coral": id, "build_left": s que faltan, "health": 0..1 }.
 var reefs: Array = []
+
+## Equipos: [{ "type": id, "cell": Vector2i, "health": 0..1 }]
+var equipment: Array = []
 
 ## Grupos activos: [{ "type": id, "elapsed": segundos de visita completados }]
 var active_groups: Array = []
@@ -27,11 +33,17 @@ func reset() -> void:
 	science = float(start.get("science", 0))
 	popularity = float(start.get("popularity", 0))
 	reefs = _initial_reefs()
+	equipment = _initial_equipment()
 	active_groups = []
 	_emit_all()
 
 
-# --- Recursos -----------------------------------------------------------------
+## Constante global de data/economy.json (docs/ECONOMIA.md §2).
+func econ(key: String) -> float:
+	return float(DataLoader.economy().get(key, 0.0))
+
+
+# --- Dinero, ciencia, popularidad --------------------------------------------
 
 func add_money(amount: float) -> void:
 	money += amount
@@ -59,20 +71,87 @@ func add_popularity(amount: float) -> void:
 	Events.popularity_changed.emit(popularity)
 
 
-# --- Arrecifes y corales ------------------------------------------------------
+# --- Cuadrícula ----------------------------------------------------------------
+
+func grid_size() -> Vector2i:
+	var world: Dictionary = DataLoader.config().get("world", {})
+	return Vector2i(int(world.get("grid_width", 20)), int(world.get("grid_depth", 20)))
+
+
+func reef_cells(reef_index: int) -> Array[Vector2i]:
+	var reef: Dictionary = reefs[reef_index]
+	var size_cells: Array = DataLoader.reef_types()[reef["type"]]["size_cells"]
+	var origin: Vector2i = reef["cell"]
+	var out: Array[Vector2i] = []
+	for z in int(size_cells[1]):
+		for x in int(size_cells[0]):
+			out.append(origin + Vector2i(x, z))
+	return out
+
+
+## Índice del equipo en una casilla, o -1.
+func equipment_at(cell: Vector2i) -> int:
+	for i in equipment.size():
+		if equipment[i]["cell"] == cell:
+			return i
+	return -1
+
+
+## Casilla dentro de la cuadrícula, sin arrecife ni equipo (se puede ignorar un equipo al moverlo).
+func is_cell_free(cell: Vector2i, ignore_equipment: int = -1) -> bool:
+	var size := grid_size()
+	if cell.x < 0 or cell.y < 0 or cell.x >= size.x or cell.y >= size.y:
+		return false
+	for r in reefs.size():
+		if cell in reef_cells(r):
+			return false
+	var at := equipment_at(cell)
+	return at == -1 or at == ignore_equipment
+
+
+# --- Salud (docs/ECONOMIA.md §3) -----------------------------------------------
+
+## Rendimiento según la salud: 100 % por encima del umbral; por debajo baja proporcionalmente.
+func health_output(health: float) -> float:
+	var threshold := econ("health_full_output_above")
+	if threshold <= 0.0 or health >= threshold:
+		return 1.0
+	return clampf(health / threshold, 0.0, 1.0)
+
+
+func needs_care(health: float) -> bool:
+	return health < econ("care_alert_health")
+
+
+## Cuántos corales construidos y equipos necesitan mantenimiento.
+func care_needed() -> Dictionary:
+	var corals := 0
+	for reef: Dictionary in reefs:
+		for slot: Dictionary in reef["slots"]:
+			if is_built(slot) and needs_care(float(slot["health"])):
+				corals += 1
+	var equip := 0
+	for e: Dictionary in equipment:
+		if needs_care(float(e["health"])):
+			equip += 1
+	return {"corals": corals, "equipment": equip}
+
+
+# --- Arrecifes y corales -------------------------------------------------------
 
 func get_slot(reef_index: int, slot_index: int) -> Dictionary:
-	if reef_index < 0 or reef_index >= reefs.size():
+	if not is_valid_slot(reef_index, slot_index):
 		return {}
-	var slots: Array = reefs[reef_index]["slots"]
-	if slot_index < 0 or slot_index >= slots.size():
-		return {}
-	return slots[slot_index]
+	return reefs[reef_index]["slots"][slot_index]
 
 
 func is_valid_slot(reef_index: int, slot_index: int) -> bool:
 	return reef_index >= 0 and reef_index < reefs.size() \
 		and slot_index >= 0 and slot_index < (reefs[reef_index]["slots"] as Array).size()
+
+
+func is_built(slot: Dictionary) -> bool:
+	return not slot.is_empty() and float(slot["build_left"]) <= 0.0
 
 
 func can_place_coral(reef_index: int, slot_index: int, coral_id: String) -> bool:
@@ -88,7 +167,7 @@ func place_coral(reef_index: int, slot_index: int, coral_id: String) -> bool:
 		return false
 	var coral: Dictionary = DataLoader.corals()[coral_id]
 	spend_money(float(coral["price"]))
-	reefs[reef_index]["slots"][slot_index] = {"coral": coral_id, "build_left": float(coral["build_seconds"])}
+	reefs[reef_index]["slots"][slot_index] = {"coral": coral_id, "build_left": float(coral["build_seconds"]), "health": 1.0}
 	Events.coral_placed.emit(reef_index, slot_index)
 	return true
 
@@ -111,12 +190,32 @@ func build_progress(slot: Dictionary) -> float:
 	return clampf(1.0 - float(slot["build_left"]) / total, 0.0, 1.0)
 
 
-## Atractivo/s total que generan los corales ya construidos.
+## Atractivo/s real de un coral: base x salud x penalización por exceso de Luz/Agua.
+func coral_attraction(slot: Dictionary, production_mult: float = -1.0) -> float:
+	if not is_built(slot):
+		return 0.0
+	if production_mult < 0.0:
+		production_mult = production_multiplier()
+	var base := float(DataLoader.corals()[slot["coral"]]["attraction_per_second"])
+	return base * health_output(float(slot["health"])) * production_mult
+
+
+## Atractivo/s total que generan los corales construidos (con salud y penalizaciones).
 func attraction_capacity() -> float:
+	var mult := production_multiplier()
 	var total := 0.0
 	for reef: Dictionary in reefs:
 		for slot: Dictionary in reef["slots"]:
-			if not slot.is_empty() and float(slot["build_left"]) <= 0.0:
+			total += coral_attraction(slot, mult)
+	return total
+
+
+## Atractivo nominal (sin salud ni penalizaciones): base del mantenimiento.
+func nominal_attraction() -> float:
+	var total := 0.0
+	for reef: Dictionary in reefs:
+		for slot: Dictionary in reef["slots"]:
+			if is_built(slot):
 				total += float(DataLoader.corals()[slot["coral"]]["attraction_per_second"])
 	return total
 
@@ -134,12 +233,126 @@ func attraction_free() -> float:
 	return maxf(0.0, attraction_capacity() - attraction_used())
 
 
-## Constante global de data/economy.json (docs/ECONOMIA.md §2).
-func econ(key: String) -> float:
-	return float(DataLoader.economy().get(key, 0.0))
+func coral_maintenance_cost(reef_index: int, slot_index: int) -> float:
+	var slot := get_slot(reef_index, slot_index)
+	if slot.is_empty():
+		return 0.0
+	return float(DataLoader.corals()[slot["coral"]]["price"]) * econ("maintenance_cost_ratio")
 
 
-## Taquilla (ingreso pasivo) = Atractivo libre x R x ticket_ratio.
+## Mantenimiento manual (Fase 3: lo harán los empleados). Devuelve la salud al 100 %.
+func maintain_coral(reef_index: int, slot_index: int) -> bool:
+	var slot := get_slot(reef_index, slot_index)
+	if not is_built(slot) or float(slot["health"]) >= 1.0:
+		return false
+	if not spend_money(coral_maintenance_cost(reef_index, slot_index)):
+		return false
+	slot["health"] = 1.0
+	Events.maintenance_done.emit()
+	return true
+
+
+# --- Infraestructura (docs/ECONOMIA.md §4) -------------------------------------
+
+func equipment_data(index: int) -> Dictionary:
+	return DataLoader.equipment_types()[equipment[index]["type"]]
+
+
+func can_place_equipment(type_id: String, cell: Vector2i) -> bool:
+	var data: Dictionary = DataLoader.equipment_types().get(type_id, {})
+	return not data.is_empty() and is_cell_free(cell) and can_afford(float(data["price"]))
+
+
+func place_equipment(type_id: String, cell: Vector2i) -> bool:
+	if not can_place_equipment(type_id, cell):
+		return false
+	spend_money(float(DataLoader.equipment_types()[type_id]["price"]))
+	equipment.append({"type": type_id, "cell": cell, "health": 1.0})
+	Events.equipment_changed.emit()
+	return true
+
+
+## Mover es gratis.
+func move_equipment(index: int, cell: Vector2i) -> bool:
+	if index < 0 or index >= equipment.size() or not is_cell_free(cell, index):
+		return false
+	equipment[index]["cell"] = cell
+	Events.equipment_changed.emit()
+	return true
+
+
+func equipment_maintenance_cost(index: int) -> float:
+	return float(equipment_data(index)["price"]) * econ("maintenance_cost_ratio")
+
+
+func maintain_equipment(index: int) -> bool:
+	if index < 0 or index >= equipment.size() or float(equipment[index]["health"]) >= 1.0:
+		return false
+	if not spend_money(equipment_maintenance_cost(index)):
+		return false
+	equipment[index]["health"] = 1.0
+	Events.maintenance_done.emit()
+	return true
+
+
+## Consumo de un recurso. Luz y Agua: los corales construidos. Electricidad: depende
+## de la Luz y el Agua usadas (los focos y filtros consumen al trabajar).
+func resource_used(resource: String) -> float:
+	match resource:
+		"light", "water":
+			var total := 0.0
+			for reef: Dictionary in reefs:
+				for slot: Dictionary in reef["slots"]:
+					if is_built(slot):
+						total += float(DataLoader.corals()[slot["coral"]].get(resource, 0))
+			return total
+		"electricity":
+			var settings := DataLoader.equipment_settings()
+			return resource_used("light") * float(settings.get("electricity_per_light", 0)) \
+				+ resource_used("water") * float(settings.get("electricity_per_water", 0))
+	return 0.0
+
+
+## Capacidad instalada (con salud). Si falta Electricidad, focos y filtros rinden menos.
+func resource_capacity(resource: String) -> float:
+	var total := 0.0
+	for e: Dictionary in equipment:
+		var data: Dictionary = DataLoader.equipment_types()[e["type"]]
+		if data["resource"] == resource:
+			total += float(data["capacity"]) * health_output(float(e["health"]))
+	if resource != "electricity":
+		total *= overload_multiplier("electricity")
+	return total
+
+
+## Uso / capacidad (1.0 = al 100 %).
+func resource_ratio(resource: String) -> float:
+	var used := resource_used(resource)
+	if used <= 0.0:
+		return 0.0
+	var cap := resource_capacity(resource)
+	return INF if cap <= 0.0 else used / cap
+
+
+## Penalización progresiva por exceso: 110 % -> x0,9; 150 % -> x0,5; más allá sigue bajando
+## (x0,5 · 1,5 / ratio) pero nunca por debajo de overload_min_output.
+func overload_multiplier(resource: String) -> float:
+	var r := resource_ratio(resource)
+	if r <= 1.0:
+		return 1.0
+	var linear_until := maxf(1.0, econ("overload_linear_until"))
+	var m := 2.0 - r if r <= linear_until else (2.0 - linear_until) * linear_until / r
+	return maxf(econ("overload_min_output"), m)
+
+
+## Multiplicador de producción de los corales por falta de Luz y Agua.
+func production_multiplier() -> float:
+	return overload_multiplier("light") * overload_multiplier("water")
+
+
+# --- Dinero por minuto ---------------------------------------------------------
+
+## Taquilla = Atractivo libre x R x ticket_ratio.
 func ticket_income_per_minute() -> float:
 	return attraction_free() * econ("R") * econ("ticket_ratio")
 
@@ -150,10 +363,18 @@ func coral_upkeep_per_minute(coral_id: String) -> float:
 	return att * econ("R") * econ("coral_upkeep_ratio")
 
 
-## Gastos continuos = Atractivo de los corales construidos x R x coral_upkeep_ratio.
-## (Fase 2 añadirá la factura de Luz/Agua/Electricidad; Fase 3, los sueldos.)
+## Factura por consumo: resource_bill $/min por unidad de Luz, Agua y Electricidad usada.
+func resource_bill_per_minute() -> float:
+	var used := 0.0
+	for res in RESOURCES:
+		used += resource_used(res)
+	return used * econ("resource_bill")
+
+
+## Gastos continuos = mantenimiento de corales + factura de recursos.
+## (Fase 3 añadirá los sueldos.)
 func expenses_per_minute() -> float:
-	return attraction_capacity() * econ("R") * econ("coral_upkeep_ratio")
+	return nominal_attraction() * econ("R") * econ("coral_upkeep_ratio") + resource_bill_per_minute()
 
 
 ## Flujo continuo que se aplica cada tick: taquilla - gastos.
@@ -176,7 +397,7 @@ func net_per_minute() -> float:
 	return cashflow_per_minute() + group_income_per_minute()
 
 
-# --- Visitantes ---------------------------------------------------------------
+# --- Visitantes ----------------------------------------------------------------
 
 ## Pago al terminar = Atractivo requerido x duración (min) x R x bonus del grupo.
 func group_payment(group_id: String) -> float:
@@ -218,18 +439,23 @@ func start_group(group_id: String) -> bool:
 	return true
 
 
-# --- Guardado -----------------------------------------------------------------
+# --- Guardado ------------------------------------------------------------------
 
 func to_dict() -> Dictionary:
 	var reefs_out: Array = []
 	for reef: Dictionary in reefs:
 		var cell: Vector2i = reef["cell"]
 		reefs_out.append({"type": reef["type"], "cell": [cell.x, cell.y], "slots": (reef["slots"] as Array).duplicate(true)})
+	var equipment_out: Array = []
+	for e: Dictionary in equipment:
+		var ecell: Vector2i = e["cell"]
+		equipment_out.append({"type": e["type"], "cell": [ecell.x, ecell.y], "health": e["health"]})
 	return {
 		"money": money,
 		"science": science,
 		"popularity": popularity,
 		"reefs": reefs_out,
+		"equipment": equipment_out,
 		"active_groups": active_groups.duplicate(true),
 	}
 
@@ -248,8 +474,23 @@ func from_dict(d: Dictionary) -> void:
 			for i in mini(saved_slots.size(), (reef["slots"] as Array).size()):
 				var s: Dictionary = saved_slots[i]
 				if not s.is_empty() and DataLoader.corals().has(str(s.get("coral", ""))):
-					reef["slots"][i] = {"coral": str(s["coral"]), "build_left": float(s.get("build_left", 0))}
+					reef["slots"][i] = {
+						"coral": str(s["coral"]),
+						"build_left": float(s.get("build_left", 0)),
+						"health": clampf(float(s.get("health", 1.0)), 0.0, 1.0),
+					}
 			reefs.append(reef)
+	if d.has("equipment"):
+		equipment = []
+		for e: Dictionary in d["equipment"]:
+			if DataLoader.equipment_types().has(str(e.get("type", ""))):
+				equipment.append({
+					"type": str(e["type"]),
+					"cell": Vector2i(int(e["cell"][0]), int(e["cell"][1])),
+					"health": clampf(float(e.get("health", 1.0)), 0.0, 1.0),
+				})
+	else:
+		equipment = _initial_equipment()  # guardados anteriores a la v3
 	active_groups = []
 	for g: Dictionary in d.get("active_groups", []):
 		if DataLoader.visitor_groups().has(str(g.get("type", ""))):
@@ -261,6 +502,13 @@ func _initial_reefs() -> Array:
 	var out: Array = []
 	for r: Dictionary in DataLoader.initial_reefs():
 		out.append(_new_reef(str(r["type"]), Vector2i(int(r["cell"][0]), int(r["cell"][1]))))
+	return out
+
+
+func _initial_equipment() -> Array:
+	var out: Array = []
+	for e: Dictionary in DataLoader.initial_equipment():
+		out.append({"type": str(e["type"]), "cell": Vector2i(int(e["cell"][0]), int(e["cell"][1])), "health": 1.0})
 	return out
 
 

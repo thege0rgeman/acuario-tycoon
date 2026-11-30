@@ -7,6 +7,7 @@ const CORALS := "res://data/corals.json"
 const REEFS := "res://data/reefs.json"
 const VISITORS := "res://data/visitors.json"
 const ECONOMY := "res://data/economy.json"
+const EQUIPMENT := "res://data/equipment.json"
 
 static var _cache: Dictionary = {}
 
@@ -63,3 +64,15 @@ static func visitor_settings() -> Dictionary:
 
 static func economy() -> Dictionary:
 	return load_json(ECONOMY)
+
+
+static func equipment_types() -> Dictionary:
+	return list_by_id(EQUIPMENT, "equipment")
+
+
+static func equipment_settings() -> Dictionary:
+	return load_json(EQUIPMENT).get("settings", {})
+
+
+static func initial_equipment() -> Array:
+	return load_json(EQUIPMENT).get("initial_equipment", [])

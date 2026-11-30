@@ -8,6 +8,8 @@ signal science_changed(value: float)
 signal popularity_changed(value: float)
 signal coral_placed(reef_index: int, slot_index: int)
 signal coral_built(reef_index: int, slot_index: int)
+signal equipment_changed
+signal maintenance_done
 signal group_started(group_id: String)
 signal group_finished(group_id: String, payment: float)
 signal game_loaded

@@ -54,8 +54,8 @@ func _update_corals(dt: float) -> void:
 				Events.coral_built.emit(r, s)
 
 
-## Desgaste: la salud baja de 1 a 0 en decay_minutes (docs/ECONOMIA.md §3), pero hasta
-## que haya empleados (Fase 3) no baja de health_floor_until_staff (§13).
+## Desgaste: la salud baja de 1 a 0 en decay_minutes (docs/ECONOMIA.md §3), pero nunca
+## por debajo de health_floor (suelo permanente, §3).
 func _update_health(dt: float) -> void:
 	var corals := DataLoader.corals()
 	for reef: Dictionary in GameState.reefs:
@@ -70,7 +70,7 @@ func _update_health(dt: float) -> void:
 func _decay(health: float, minutes: float, dt: float) -> float:
 	if minutes <= 0.0:
 		return health
-	var floor_health := GameState.econ("health_floor_until_staff")
+	var floor_health := GameState.econ("health_floor")
 	if health <= floor_health:
 		return health
 	return maxf(floor_health, health - dt / (minutes * 60.0))

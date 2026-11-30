@@ -13,6 +13,6 @@
 	"overload_min_output": 0.1,
 	"maintenance_cost_ratio": 0.05,
 	"care_alert_health": 0.5,
-	"health_floor_until_staff": 0.4,
-	"group_ticket_share": 0.5
+	"health_floor": 0.4,
+	"group_ticket_share": 0.75
 }

@@ -17,7 +17,7 @@
 			"tier": 1,
 			"capacity": 15,
 			"price": 150,
-			"decay_minutes": 40,
+			"decay_minutes": 80,
 			"unlock_room": 1,
 			"color": "#ffe27a",
 			"height": 1.0
@@ -29,7 +29,7 @@
 			"tier": 1,
 			"capacity": 12,
 			"price": 130,
-			"decay_minutes": 40,
+			"decay_minutes": 80,
 			"unlock_room": 1,
 			"color": "#4fa8ff",
 			"height": 1.0
@@ -41,7 +41,7 @@
 			"tier": 1,
 			"capacity": 11,
 			"price": 95,
-			"decay_minutes": 40,
+			"decay_minutes": 80,
 			"unlock_room": 1,
 			"color": "#ff9f43",
 			"height": 1.0
@@ -53,7 +53,7 @@
 			"tier": 2,
 			"capacity": 68,
 			"price": 2300,
-			"decay_minutes": 56,
+			"decay_minutes": 100,
 			"unlock_room": 2,
 			"color": "#ffd23f",
 			"height": 1.8
@@ -65,7 +65,7 @@
 			"tier": 2,
 			"capacity": 54,
 			"price": 2000,
-			"decay_minutes": 56,
+			"decay_minutes": 100,
 			"unlock_room": 2,
 			"color": "#2f86e8",
 			"height": 1.8
@@ -77,7 +77,7 @@
 			"tier": 2,
 			"capacity": 50,
 			"price": 1400,
-			"decay_minutes": 56,
+			"decay_minutes": 100,
 			"unlock_room": 2,
 			"color": "#ff7f11",
 			"height": 1.8

@@ -56,7 +56,8 @@ Cada tier rinde ~5-6× más que el anterior, pero tarda más en amortizarse (2,5
 
 - Luz = Atractivo × eficiencia; Agua = Atractivo × 0,8 × eficiencia. Eficiencia por tier: 1; 0,9; 0,8; 0,7; 0,6; 0,5 → los corales caros "contaminan" menos por punto de Atractivo (premio a mejorar).
 - Cada tier desbloquea 2-3 especies de peces nuevas para la enciclopedia.
-- Degradación (Fase 2): cada coral pierde salud con el tiempo (100 % → 0 % en ~20 min de juego para tier 1, ~60 min para tier 6). Por debajo del 50 % su Atractivo baja proporcionalmente. Mantenimiento lo devuelve al 100 %.
+- Degradación: cada coral pierde salud con el tiempo; de 100 % a 0 % tardaría **40 · 50 · 65 · 80 · 100 · 120 min** (tiers 1-6). La salud **nunca baja del 40 %** (suelo permanente, también con empleados). Por debajo del 50 % su Atractivo baja proporcionalmente (al 40 % rinde el 80 %). Mantenimiento lo devuelve al 100 %.
+- Los equipos se degradan al doble de lento que el coral de su tier (80 · 100 · 130 · 160 · 200 · 240 min) y con el mismo suelo del 40 %.
 
 ## 4. Infraestructura (`data/equipment.json`)
 
@@ -172,8 +173,8 @@ Números que el resto del documento no fija y que se han elegido al implementar 
 
 | Valor | Dónde | Provisional | Motivo |
 |---|---|---|---|
-| Degradación del Cuerno de ciervo | `corals.json` `decay_minutes` | 28 min | Interpolado entre tier 1 (20 min) y tier 6 (60 min): 20 + 8·(tier-1) |
-| Degradación de los equipos | `equipment.json` `decay_minutes` | 2× la del coral de su tier (40 / 56 min) | El §3 solo fija corales; así hay menos mantenimiento manual antes de tener empleados |
+| ~~Degradación del Cuerno de ciervo~~ | — | — | Decidido por Jordi: ver §3 (50 min) |
+| ~~Degradación de los equipos~~ | — | — | Decidido por Jordi: 2× su coral del mismo tier, ver §3 |
 | Coste del mantenimiento manual | `economy.json` `maintenance_cost_ratio` | 5 % del precio | Petición de Jordi; en la Fase 3 lo harán los empleados |
 | Alerta "necesitan cuidados" | `economy.json` `care_alert_health` | salud < 50 % | Coincide con el punto en que el coral empieza a rendir menos (§3) |
 | Exceso por encima del 150 % | `economy.json` `overload_linear_until`, `overload_min_output` | x0,5 · 1,5 / ratio, mínimo x0,1 | El §4 fija 110 % → -10 % y 150 % → -50 % y "nunca se para del todo" |
@@ -197,13 +198,13 @@ Cambios (prevalecen sobre §2-3 y §12 mientras no se diga lo contrario):
 | Cambio | Dónde | Valor |
 |---|---|---|
 | El mantenimiento del coral y la factura de Luz/Agua/Electricidad se escalan con lo que rinde por salud: un coral al 30 % paga el 30 %. Así un coral degradado nunca da balance negativo. | código (`upkeep_attraction`, `resource_used`) | — |
-| Hasta que haya empleados (Fase 3), la salud de corales y equipos no baja de este valor | `economy.json` `health_floor_until_staff` | 0,4 (rinde al 80 %) |
-| Degradación del coral blando hasta la Fase 3 (antes 20 min, §3) | `corals.json` `decay_minutes` | 40 min |
-| El Atractivo reservado por un grupo da esta parte de la taquilla normal (los visitantes del grupo también compran entrada) | `economy.json` `group_ticket_share` | 0,5 |
+| La salud de corales y equipos nunca baja de este valor (permanente, también con empleados) | `economy.json` `health_floor` | 0,4 (rinde al 80 %) |
+| Degradación de corales (antes ~20-60 min, §3) | `corals.json` `decay_minutes` | 40 · 50 · 65 · 80 · 100 · 120 min (T1-T6) |
+| Degradación de equipos | `equipment.json` `decay_minutes` | 2× su coral del mismo tier |
+| El Atractivo reservado por un grupo da esta parte de la taquilla normal (los visitantes del grupo también compran entrada) | `economy.json` `group_ticket_share` | 0,75 (antes 0,5) |
 
 Test permanente: en los escenarios (a), (b) y (c) el dinero a los 30 min debe ser mayor que al empezar (`tests/run_tests.gd`, `_test_scenarios`).
 
-Pendiente de decidir:
-- Con `group_ticket_share` = 0,5, durante una visita de Escolares con 2 corales blandos el flujo continuo sigue siendo **-5,3 $/min** (taquilla 31,5 − mantenimiento 21,6 − factura 15,2); el pago de 180 $ al terminar lo compensa de sobra. Para que no baje nada durante la visita hace falta `group_ticket_share` ≥ 0,59 (con 0,6 → +1,0 $/min; con 0,75 → +10,5 $/min).
-- El Cuerno de ciervo sigue en 28 min (§12): ahora se degrada más rápido que el coral blando (40 min). Si se quiere mantener la progresión 1 → 6, debería subir (p. ej. 48 min).
-- Los equipos de tier 1 (40 min) se degradan ahora igual de rápido que el coral blando, no al doble.
+Decisiones posteriores (Jordi): `group_ticket_share` 0,5 → **0,75** (con 0,5 el dinero bajaba 5,3 $/min durante una visita
+de Escolares con 2 corales blandos; con 0,75 sube +10,5 $/min); degradación por tier 40/50/65/80/100/120 min; equipos al doble;
+suelo del 40 % permanente. Resultados de la simulación tras estas decisiones: ver `tests/sim_scenarios.tscn`.

@@ -144,8 +144,15 @@ func _test_doc_values() -> void:
 		var v: Array = corals_doc[id]
 		check(float(c["attraction_per_second"]) == v[0] and float(c["price"]) == v[1] and float(c["build_seconds"]) == v[2], "coral %s según §3" % id)
 	check(is_equal_approx(GameState.coral_upkeep_per_minute("blando"), 10.8), "mantenimiento del coral blando ≈ 11 $/min (§3)")
-	check(float(_coral("blando")["decay_minutes"]) == 40.0, "coral blando se degrada en 40 min hasta la Fase 3 (§13)")
-	check(GameState.econ("health_floor_until_staff") == 0.4 and GameState.econ("group_ticket_share") == 0.5, "correcciones del §13")
+	check(float(_coral("blando")["decay_minutes"]) == 40.0 and float(_coral("cuerno_ciervo")["decay_minutes"]) == 50.0, "degradación de corales T1/T2 según §3")
+	for type_id: String in DataLoader.equipment_types():
+		var eq: Dictionary = DataLoader.equipment_types()[type_id]
+		var coral_decay := 0.0
+		for coral_id: String in DataLoader.corals():
+			if int(DataLoader.corals()[coral_id]["tier"]) == int(eq["tier"]):
+				coral_decay = float(DataLoader.corals()[coral_id]["decay_minutes"])
+		check(float(eq["decay_minutes"]) == 2.0 * coral_decay, "%s se degrada al doble que su coral del mismo tier" % type_id)
+	check(GameState.econ("health_floor") == 0.4 and GameState.econ("group_ticket_share") == 0.75, "suelo de salud 40 % y taquilla de grupos 75 % (§3, §13)")
 	check(is_equal_approx(GameState.coral_upkeep_per_minute("cuerno_ciervo"), 54.0), "mantenimiento del cuerno de ciervo = 54 $/min (§3)")
 	var pay_doc := {"escolares": 180.0, "familias": 540.0, "cruceristas": 2640.0}
 	for id: String in pay_doc:
@@ -181,11 +188,11 @@ func _test_expenses() -> void:
 	check(bill > 0.0, "un coral construido genera factura de recursos")
 	check(is_equal_approx(GameState.expenses_per_minute(), att * 30.0 * 0.12 + bill), "gastos = Atractivo x R x coral_upkeep_ratio + factura")
 
-	# Suelo: con un grupo reservando todo el Atractivo el flujo continuo es negativo.
+	# Suelo: sin equipos (sin Luz ni Agua) la producción cae pero la factura sigue -> flujo negativo.
 	_fresh()
 	_build_corals("blando", 2)
-	GameState.start_group("escolares")
-	check(GameState.cashflow_per_minute() < 0.0, "con todo el Atractivo reservado el flujo continuo es negativo")
+	GameState.equipment = []
+	check(GameState.cashflow_per_minute() < 0.0, "sin equipos el flujo continuo es negativo")
 	GameState.money = 0.0
 	Economy.advance(30.0)
 	check(GameState.money == 0.0, "los gastos no bajan el dinero de 0")
@@ -215,6 +222,12 @@ func _test_ticket_income() -> void:
 	check(is_equal_approx(GameState.ticket_income_per_minute(), full - req * 30.0 * 0.35 * (1.0 - share)), "el Atractivo reservado da el %d %% de la taquilla" % int(share * 100.0))
 	var group_rate := GameState.group_payment("escolares") / (float(_group("escolares")["duration_seconds"]) / 60.0)
 	check(is_equal_approx(GameState.net_per_minute(), GameState.cashflow_per_minute() + group_rate), "el balance del HUD incluye el ritmo de pago de los grupos")
+
+	# Con 2 corales blandos y Escolares reservando todo el Atractivo, el dinero no baja durante la visita.
+	_fresh()
+	_build_corals("blando", 2)
+	GameState.start_group("escolares")
+	check(GameState.cashflow_per_minute() > 0.0, "durante una visita el dinero no baja (%+.2f $/min)" % GameState.cashflow_per_minute())
 
 
 ## docs/ECONOMIA.md §2: "con 1 coral blando y sin grupos el balance ya es positivo (+13 $/min)".
@@ -269,7 +282,7 @@ func _test_health() -> void:
 	_build_corals("blando", 1)
 	var decay := float(_coral("blando")["decay_minutes"])
 	var base := float(_coral("blando")["attraction_per_second"])
-	var floor_health := GameState.econ("health_floor_until_staff")
+	var floor_health := GameState.econ("health_floor")
 	var slot := GameState.get_slot(0, 0)
 	slot["health"] = 1.0
 	Economy.advance(decay * 60.0 * 0.4)
@@ -277,7 +290,7 @@ func _test_health() -> void:
 	check(is_equal_approx(GameState.coral_attraction(slot), base), "por encima del 50 % el coral rinde al 100 %")
 	check(int(GameState.care_needed()["corals"]) == 0, "aun no necesita cuidados")
 	Economy.advance(decay * 60.0)
-	check(is_equal_approx(float(slot["health"]), floor_health), "hasta la Fase 3 la salud no baja del %d %%" % int(floor_health * 100.0))
+	check(is_equal_approx(float(slot["health"]), floor_health), "la salud nunca baja del %d %%" % int(floor_health * 100.0))
 	var out := GameState.health_output(floor_health)
 	check(absf(GameState.coral_attraction(slot) - base * out) < 0.01, "en el suelo el coral rinde al %d %%" % int(out * 100.0))
 	check(int(GameState.care_needed()["corals"]) == 1, "el coral aparece en las alertas de cuidados")

@@ -1,14 +1,16 @@
 {
+	"_fuente": "docs/ECONOMIA.md §3. Mantenimiento = Atractivo x R x coral_upkeep_ratio (economy.json), no se guarda aquí.",
 	"corals": [
 		{
 			"id": "blando",
 			"name": "Coral blando",
 			"tier": 1,
-			"price": 100,
-			"build_seconds": 8,
 			"attraction_per_second": 3,
-			"ticket_per_minute": 5,
-			"maintenance_per_minute": 1,
+			"price": 220,
+			"build_seconds": 8,
+			"light": 3,
+			"water": 2.4,
+			"unlock_room": 1,
 			"color": "#ff9eb5",
 			"height": 0.8
 		},
@@ -16,11 +18,12 @@
 			"id": "cuerno_ciervo",
 			"name": "Cuerno de ciervo",
 			"tier": 2,
-			"price": 750,
-			"build_seconds": 25,
-			"attraction_per_second": 20,
-			"ticket_per_minute": 30,
-			"maintenance_per_minute": 4,
+			"attraction_per_second": 15,
+			"price": 3200,
+			"build_seconds": 30,
+			"light": 13.5,
+			"water": 10.8,
+			"unlock_room": 2,
 			"color": "#b48cff",
 			"height": 1.4
 		}

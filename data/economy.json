@@ -1,5 +1,11 @@
 {
-	"expenses": {
-		"base_per_minute": 6
-	}
+	"_fuente": "docs/ECONOMIA.md §2 (constantes globales)",
+	"R": 30,
+	"ticket_ratio": 0.35,
+	"coral_upkeep_ratio": 0.12,
+	"resource_bill": 1,
+	"staff_target_ratio": 0.10,
+	"recycle_refund": 0.25,
+	"start_money": 500,
+	"money_floor": 0
 }

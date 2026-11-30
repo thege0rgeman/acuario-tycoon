@@ -4,7 +4,6 @@
 		"autosave_seconds": 30
 	},
 	"start": {
-		"money": 500,
 		"science": 0,
 		"popularity": 0
 	},

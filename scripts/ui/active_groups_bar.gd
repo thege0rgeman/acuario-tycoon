@@ -65,5 +65,5 @@ func _refresh() -> void:
 		else:
 			time_label.text = UI.fmt_time(left)
 			time_label.remove_theme_color_override("font_color")
-		pay_label.text = "$ " + UI.fmt(float(data["payment"]))
+		pay_label.text = "$ " + UI.fmt(GameState.group_payment(str(g["type"])))
 		bar.value = float(g["elapsed"]) / duration

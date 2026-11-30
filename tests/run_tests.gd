@@ -20,6 +20,7 @@ func _ready() -> void:
 	_test_ticks()
 	_test_corals()
 	_test_groups()
+	_test_doc_values()
 	_test_slow_groups()
 	_test_expenses()
 	_test_ticket_income()
@@ -106,21 +107,40 @@ func _test_groups() -> void:
 	check(GameState.start_group("escolares"), "aceptar escolares con Atractivo suficiente")
 	check(GameState.group_lock_reason("escolares") == "Sin ranuras libres", "con 1 ranura no caben 2 grupos")
 	var g := _group("escolares")
+	var payment := GameState.group_payment("escolares")
 	var m0 := GameState.money
 	var pc0 := GameState.science
 	var pop0 := GameState.popularity
-	var net := GameState.net_per_minute()
+	# Durante la visita parte del Atractivo está reservado; en el último tick ya no.
+	var flow_during := GameState.cashflow_per_minute()
 	var ticks := Economy.advance(float(g["duration_seconds"]) + 0.5)
-	var flow := net / 60.0 * ticks * Economy.tick_interval
+	var flow_after := GameState.cashflow_per_minute()
+	var dt := Economy.tick_interval
+	var expected := m0 + payment + (flow_during * (ticks - 1) + flow_after) * dt / 60.0
 	check(GameState.active_groups.is_empty(), "el grupo termina tras su duración")
-	check(is_equal_approx(GameState.money, m0 + float(g["payment"]) + flow), "el grupo paga al terminar")
+	check(is_equal_approx(GameState.money, expected), "el grupo paga al terminar (%.2f vs %.2f)" % [GameState.money, expected])
 	check(is_equal_approx(GameState.science, pc0 + float(g["science"])), "el grupo da PC")
 	check(is_equal_approx(GameState.popularity, pop0 + float(g["popularity"])), "el grupo da popularidad")
 
-	var b := _group("buceadores")
-	if float(b.get("min_popularity", 0)) > 0.0:
-		GameState.popularity = 0.0
-		check(GameState.group_lock_reason("buceadores").begins_with("Requiere"), "buceadores bloqueados por popularidad")
+	GameState.popularity = 0.0
+	check(GameState.group_lock_reason("familias").begins_with("Requiere"), "familias bloqueadas sin popularidad")
+	check(GameState.group_lock_reason("cruceristas").begins_with("Requiere"), "cruceristas bloqueados sin popularidad")
+
+
+## Los datos de data/ coinciden con las tablas de docs/ECONOMIA.md.
+func _test_doc_values() -> void:
+	check(GameState.econ("R") == 30.0 and GameState.econ("ticket_ratio") == 0.35 and GameState.econ("coral_upkeep_ratio") == 0.12, "constantes globales del §2")
+	check(GameState.econ("start_money") == 500.0 and GameState.econ("money_floor") == 0.0, "dinero inicial 500 y suelo 0")
+	var corals_doc := {"blando": [3, 220, 8], "cuerno_ciervo": [15, 3200, 30]}
+	for id: String in corals_doc:
+		var c := _coral(id)
+		var v: Array = corals_doc[id]
+		check(float(c["attraction_per_second"]) == v[0] and float(c["price"]) == v[1] and float(c["build_seconds"]) == v[2], "coral %s según §3" % id)
+	check(is_equal_approx(GameState.coral_upkeep_per_minute("blando"), 10.8), "mantenimiento del coral blando ≈ 11 $/min (§3)")
+	check(is_equal_approx(GameState.coral_upkeep_per_minute("cuerno_ciervo"), 54.0), "mantenimiento del cuerno de ciervo = 54 $/min (§3)")
+	var pay_doc := {"escolares": 180.0, "familias": 540.0, "cruceristas": 2640.0}
+	for id: String in pay_doc:
+		check(is_equal_approx(GameState.group_payment(id), pay_doc[id]), "pago de %s = %s (§6)" % [id, pay_doc[id]])
 
 
 func _test_slow_groups() -> void:
@@ -141,15 +161,21 @@ func _test_slow_groups() -> void:
 
 func _test_expenses() -> void:
 	_fresh(1000.0)
-	var per_min := GameState.expenses_per_minute()
-	check(per_min > 0.0, "hay gastos base")
+	check(GameState.expenses_per_minute() == 0.0, "sin corales no hay gastos (no hay gasto base)")
 	Economy.advance(60.0)
-	check(is_equal_approx(GameState.money, 1000.0 - per_min), "sin corales, en 1 minuto se cobran los gastos/min")
+	check(GameState.money == 1000.0, "sin corales el dinero no cambia")
 	GameState.place_coral(0, 0, "blando")
-	check(GameState.expenses_per_minute() > per_min, "cada coral suma mantenimiento")
-	check(GameState.ticket_income_per_minute() == 0.0, "un coral en construcción no da taquilla")
+	check(GameState.expenses_per_minute() == 0.0 and GameState.ticket_income_per_minute() == 0.0, "un coral en construcción ni cobra ni paga")
+	Economy.advance(float(_coral("blando")["build_seconds"]) + 0.5)
+	var att := GameState.attraction_capacity()
+	check(is_equal_approx(GameState.expenses_per_minute(), att * 30.0 * 0.12), "mantenimiento = Atractivo x R x coral_upkeep_ratio")
 
-	_fresh(0.0)
+	# Suelo: con un grupo reservando todo el Atractivo el flujo continuo es negativo.
+	_fresh()
+	_build_corals("blando", 2)
+	GameState.start_group("escolares")
+	check(GameState.cashflow_per_minute() < 0.0, "con todo el Atractivo reservado el flujo continuo es negativo")
+	GameState.money = 0.0
 	Economy.advance(30.0)
 	check(GameState.money == 0.0, "los gastos no bajan el dinero de 0")
 	GameState.from_dict({"money": -50.0})
@@ -158,17 +184,25 @@ func _test_expenses() -> void:
 
 func _test_ticket_income() -> void:
 	_fresh()
-	var blando := _coral("blando")
-	check(float(blando.get("ticket_per_minute", 0)) > 0.0, "el coral blando tiene taquilla")
-	_build_corals("blando", 2)
-	var income := GameState.ticket_income_per_minute()
-	var expenses := GameState.expenses_per_minute()
-	check(is_equal_approx(income, 2.0 * float(blando["ticket_per_minute"])), "la taquilla suma la de cada coral construido")
-	check(income > expenses, "con 2 corales blandos la taquilla supera los gastos")
-	check(GameState.net_per_minute() < expenses * 0.5, "... pero solo ligeramente (balance +%s/min)" % GameState.net_per_minute())
+	_build_corals("blando", 1)
+	var att := GameState.attraction_capacity()
+	check(is_equal_approx(GameState.ticket_income_per_minute(), att * 30.0 * 0.35), "taquilla = Atractivo libre x R x ticket_ratio")
+	var net := GameState.net_per_minute()
+	check(net > 0.0, "con 1 coral blando y sin grupos el balance es positivo (+%.1f/min)" % net)
 	var m0 := GameState.money
 	Economy.advance(60.0)
-	check(is_equal_approx(GameState.money, m0 + GameState.net_per_minute()), "en 1 minuto se suma el balance neto")
+	check(is_equal_approx(GameState.money, m0 + net), "en 1 minuto se suma el balance neto")
+
+	# Los grupos reservan Atractivo: esa parte deja de dar taquilla.
+	_fresh()
+	_build_corals("blando", 4)
+	var full := GameState.ticket_income_per_minute()
+	GameState.start_group("escolares")
+	var req := float(_group("escolares")["required_attraction"])
+	check(is_equal_approx(GameState.attraction_free(), GameState.attraction_capacity() - req), "el grupo reserva su Atractivo")
+	check(is_equal_approx(GameState.ticket_income_per_minute(), full - req * 30.0 * 0.35), "el Atractivo reservado no da taquilla")
+	var group_rate := GameState.group_payment("escolares") / (float(_group("escolares")["duration_seconds"]) / 60.0)
+	check(is_equal_approx(GameState.net_per_minute(), GameState.cashflow_per_minute() + group_rate), "el balance del HUD incluye el ritmo de pago de los grupos")
 
 
 func _test_save_load() -> void:

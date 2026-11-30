@@ -23,7 +23,7 @@ func _ready() -> void:
 ## Vuelve al inicio de partida definido en los JSON de data/.
 func reset() -> void:
 	var start: Dictionary = DataLoader.config().get("start", {})
-	money = float(start.get("money", 0))
+	money = econ("start_money")
 	science = float(start.get("science", 0))
 	popularity = float(start.get("popularity", 0))
 	reefs = _initial_reefs()
@@ -129,32 +129,60 @@ func attraction_used() -> float:
 	return total
 
 
-## Ingreso pasivo de taquilla por minuto: lo generan los corales ya construidos.
+## Atractivo/s que no está reservado por grupos: es el que genera taquilla.
+func attraction_free() -> float:
+	return maxf(0.0, attraction_capacity() - attraction_used())
+
+
+## Constante global de data/economy.json (docs/ECONOMIA.md §2).
+func econ(key: String) -> float:
+	return float(DataLoader.economy().get(key, 0.0))
+
+
+## Taquilla (ingreso pasivo) = Atractivo libre x R x ticket_ratio.
 func ticket_income_per_minute() -> float:
-	var total := 0.0
-	for reef: Dictionary in reefs:
-		for slot: Dictionary in reef["slots"]:
-			if not slot.is_empty() and float(slot["build_left"]) <= 0.0:
-				total += float(DataLoader.corals()[slot["coral"]].get("ticket_per_minute", 0))
-	return total
+	return attraction_free() * econ("R") * econ("ticket_ratio")
 
 
-## Balance neto continuo por minuto (taquilla - gastos). No incluye pagos de grupos.
-func net_per_minute() -> float:
+## Mantenimiento de un coral concreto (para mostrarlo en la UI).
+func coral_upkeep_per_minute(coral_id: String) -> float:
+	var att := float(DataLoader.corals()[coral_id]["attraction_per_second"])
+	return att * econ("R") * econ("coral_upkeep_ratio")
+
+
+## Gastos continuos = Atractivo de los corales construidos x R x coral_upkeep_ratio.
+## (Fase 2 añadirá la factura de Luz/Agua/Electricidad; Fase 3, los sueldos.)
+func expenses_per_minute() -> float:
+	return attraction_capacity() * econ("R") * econ("coral_upkeep_ratio")
+
+
+## Flujo continuo que se aplica cada tick: taquilla - gastos.
+func cashflow_per_minute() -> float:
 	return ticket_income_per_minute() - expenses_per_minute()
 
 
-## Gastos continuos por minuto: base + mantenimiento de cada coral.
-func expenses_per_minute() -> float:
-	var total := float(DataLoader.economy().get("expenses", {}).get("base_per_minute", 0))
-	for reef: Dictionary in reefs:
-		for slot: Dictionary in reef["slots"]:
-			if not slot.is_empty():
-				total += float(DataLoader.corals()[slot["coral"]].get("maintenance_per_minute", 0))
+## Ritmo al que los grupos activos generan su pago (se cobra al terminar la visita).
+func group_income_per_minute() -> float:
+	var total := 0.0
+	var factor := group_speed_factor()
+	for g: Dictionary in active_groups:
+		var data: Dictionary = DataLoader.visitor_groups()[g["type"]]
+		total += group_payment(str(g["type"])) / (float(data["duration_seconds"]) / 60.0) * factor
 	return total
 
 
+## Balance neto por minuto que se muestra en el HUD: taquilla + grupos - gastos.
+func net_per_minute() -> float:
+	return cashflow_per_minute() + group_income_per_minute()
+
+
 # --- Visitantes ---------------------------------------------------------------
+
+## Pago al terminar = Atractivo requerido x duración (min) x R x bonus del grupo.
+func group_payment(group_id: String) -> float:
+	var g: Dictionary = DataLoader.visitor_groups()[group_id]
+	return float(g["required_attraction"]) * float(g["duration_seconds"]) / 60.0 * econ("R") * float(g.get("bonus", 1.0))
+
 
 func group_slots() -> int:
 	return int(DataLoader.visitor_settings().get("group_slots", 1))
@@ -207,7 +235,7 @@ func to_dict() -> Dictionary:
 
 
 func from_dict(d: Dictionary) -> void:
-	money = maxf(0.0, float(d.get("money", money)))  # por ahora no hay dinero negativo
+	money = maxf(econ("money_floor"), float(d.get("money", money)))
 	science = float(d.get("science", science))
 	popularity = float(d.get("popularity", popularity))
 	if d.has("reefs"):

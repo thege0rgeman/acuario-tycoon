@@ -63,17 +63,18 @@ func _update_groups(dt: float) -> void:
 		g["elapsed"] = float(g["elapsed"]) + dt * factor
 		if float(g["elapsed"]) >= float(data["duration_seconds"]):
 			GameState.active_groups.remove_at(i)
-			var payment := float(data["payment"])
+			var payment := GameState.group_payment(str(g["type"]))
 			GameState.add_money(payment)
 			GameState.add_science(float(data.get("science", 0)))
 			GameState.add_popularity(float(data.get("popularity", 0)))
 			Events.group_finished.emit(str(g["type"]), payment)
 
 
-## Flujo continuo: taquilla menos gastos. Los gastos nunca bajan el dinero de 0.
+## Flujo continuo: taquilla menos gastos. Los gastos nunca bajan el dinero de money_floor.
 func _apply_cashflow(dt: float) -> void:
-	var delta := GameState.net_per_minute() / 60.0 * dt
+	var delta := GameState.cashflow_per_minute() / 60.0 * dt
 	if delta < 0.0:
-		delta = maxf(delta, -maxf(GameState.money, 0.0))
+		var floor_money := GameState.econ("money_floor")
+		delta = maxf(delta, minf(0.0, floor_money - GameState.money))
 	if delta != 0.0:
 		GameState.add_money(delta)

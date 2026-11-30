@@ -34,7 +34,7 @@ func _make_card(group_id: String, g: Dictionary) -> Control:
 	info.add_child(UI.label(str(g["name"]), &"TitleLabel", UI.COLOR_TEXT, true))
 	info.add_child(UI.label("Requiere %s Atractivo/s" % UI.fmt(float(g["required_attraction"])), &"", UI.COLOR_ACCENT, true))
 	info.add_child(UI.label("Duración %s" % UI.fmt_time(float(g["duration_seconds"])), &"DimLabel", UI.COLOR_DIM, true))
-	var rewards := UI.label("$ %s" % UI.fmt(float(g["payment"])), &"", UI.COLOR_MONEY)
+	var rewards := UI.label("$ %s" % UI.fmt(GameState.group_payment(group_id)), &"", UI.COLOR_MONEY)
 	info.add_child(rewards)
 	info.add_child(UI.label("+%s PC · +%s ★" % [UI.fmt(float(g.get("science", 0))), UI.fmt(float(g.get("popularity", 0)))], &"DimLabel", UI.COLOR_DIM, true))
 	var reason := UI.label("", &"DimLabel", UI.COLOR_WARN, true)

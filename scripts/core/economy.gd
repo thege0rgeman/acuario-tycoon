@@ -34,5 +34,44 @@ func advance(seconds: float) -> int:
 
 func _simulate_tick(dt: float) -> void:
 	tick_count += 1
-	# Fase 1+: aquí se calculará Atractivo, ingresos y gastos.
+	_update_corals(dt)
+	_update_groups(dt)
+	_apply_expenses(dt)
 	Events.sim_tick.emit(dt)
+
+
+## Avanza la construcción de los corales.
+func _update_corals(dt: float) -> void:
+	for r in GameState.reefs.size():
+		var slots: Array = GameState.reefs[r]["slots"]
+		for s in slots.size():
+			var slot: Dictionary = slots[s]
+			if slot.is_empty() or float(slot["build_left"]) <= 0.0:
+				continue
+			slot["build_left"] = maxf(0.0, float(slot["build_left"]) - dt)
+			if float(slot["build_left"]) <= 0.0:
+				Events.coral_built.emit(r, s)
+
+
+## Avanza las visitas. Si falta Atractivo, avanzan más despacio (no se paran de golpe).
+func _update_groups(dt: float) -> void:
+	var factor := GameState.group_speed_factor()
+	var groups_data := DataLoader.visitor_groups()
+	for i in range(GameState.active_groups.size() - 1, -1, -1):
+		var g: Dictionary = GameState.active_groups[i]
+		var data: Dictionary = groups_data[g["type"]]
+		g["elapsed"] = float(g["elapsed"]) + dt * factor
+		if float(g["elapsed"]) >= float(data["duration_seconds"]):
+			GameState.active_groups.remove_at(i)
+			var payment := float(data["payment"])
+			GameState.add_money(payment)
+			GameState.add_science(float(data.get("science", 0)))
+			GameState.add_popularity(float(data.get("popularity", 0)))
+			Events.group_finished.emit(str(g["type"]), payment)
+
+
+## Gastos continuos (salarios, mantenimiento...). El dinero puede quedar en negativo.
+func _apply_expenses(dt: float) -> void:
+	var cost := GameState.expenses_per_minute() / 60.0 * dt
+	if cost != 0.0:
+		GameState.add_money(-cost)

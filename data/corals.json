@@ -1,0 +1,26 @@
+{
+	"corals": [
+		{
+			"id": "blando",
+			"name": "Coral blando",
+			"tier": 1,
+			"price": 100,
+			"build_seconds": 8,
+			"attraction_per_second": 3,
+			"maintenance_per_minute": 1,
+			"color": "#ff9eb5",
+			"height": 0.8
+		},
+		{
+			"id": "cuerno_ciervo",
+			"name": "Cuerno de ciervo",
+			"tier": 2,
+			"price": 750,
+			"build_seconds": 25,
+			"attraction_per_second": 20,
+			"maintenance_per_minute": 4,
+			"color": "#b48cff",
+			"height": 1.4
+		}
+	]
+}

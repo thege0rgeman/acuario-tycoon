@@ -1,0 +1,40 @@
+{
+	"settings": {
+		"group_slots": 1
+	},
+	"groups": [
+		{
+			"id": "escolares",
+			"name": "Escolares",
+			"required_attraction": 5,
+			"duration_seconds": 45,
+			"payment": 180,
+			"science": 2,
+			"popularity": 1,
+			"min_popularity": 0,
+			"color": "#ffc857"
+		},
+		{
+			"id": "cruceristas",
+			"name": "Cruceristas",
+			"required_attraction": 25,
+			"duration_seconds": 90,
+			"payment": 900,
+			"science": 4,
+			"popularity": 3,
+			"min_popularity": 0,
+			"color": "#ffffff"
+		},
+		{
+			"id": "buceadores",
+			"name": "Buceadores",
+			"required_attraction": 70,
+			"duration_seconds": 150,
+			"payment": 2800,
+			"science": 10,
+			"popularity": 6,
+			"min_popularity": 10,
+			"color": "#3fe0c5"
+		}
+	]
+}

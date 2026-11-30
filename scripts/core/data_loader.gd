@@ -2,6 +2,12 @@ extends RefCounted
 ## Utilidad para leer los JSON de balance de `data/`.
 ## Uso: const DataLoader = preload("res://scripts/core/data_loader.gd")
 
+const CONFIG := "res://data/config.json"
+const CORALS := "res://data/corals.json"
+const REEFS := "res://data/reefs.json"
+const VISITORS := "res://data/visitors.json"
+const ECONOMY := "res://data/economy.json"
+
 static var _cache: Dictionary = {}
 
 
@@ -19,5 +25,41 @@ static func load_json(path: String) -> Dictionary:
 	return parsed
 
 
+## Convierte una lista de objetos con "id" en un diccionario id -> objeto (mantiene el orden).
+static func list_by_id(path: String, key: String) -> Dictionary:
+	var cache_key := path + "#" + key
+	if _cache.has(cache_key):
+		return _cache[cache_key]
+	var out: Dictionary = {}
+	for item: Dictionary in load_json(path).get(key, []):
+		out[str(item["id"])] = item
+	_cache[cache_key] = out
+	return out
+
+
 static func config() -> Dictionary:
-	return load_json("res://data/config.json")
+	return load_json(CONFIG)
+
+
+static func corals() -> Dictionary:
+	return list_by_id(CORALS, "corals")
+
+
+static func reef_types() -> Dictionary:
+	return list_by_id(REEFS, "reef_types")
+
+
+static func initial_reefs() -> Array:
+	return load_json(REEFS).get("initial_reefs", [])
+
+
+static func visitor_groups() -> Dictionary:
+	return list_by_id(VISITORS, "groups")
+
+
+static func visitor_settings() -> Dictionary:
+	return load_json(VISITORS).get("settings", {})
+
+
+static func economy() -> Dictionary:
+	return load_json(ECONOMY)

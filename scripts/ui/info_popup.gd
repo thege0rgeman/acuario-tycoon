@@ -6,9 +6,11 @@ signal move_requested(equipment_index: int)
 
 const DataLoader = preload("res://scripts/core/data_loader.gd")
 const UI = preload("res://scripts/ui/ui_kit.gd")
+const StaffLogic = preload("res://scripts/core/staff_logic.gd")
+const WorkshopPanel = preload("res://scripts/ui/workshop_panel.gd")
 const RESOURCE_NAMES := {"light": "Luz", "water": "Agua", "electricity": "Electricidad"}
 
-var _kind: String = ""  # "coral" | "equipment" | ""
+var _kind: String = ""  # "coral" | "equipment" | "employee" | ""
 var _reef: int = -1
 var _slot: int = -1
 var _index: int = -1
@@ -83,6 +85,13 @@ func show_equipment(index: int) -> void:
 	_refresh()
 
 
+func show_employee(employee_id: int) -> void:
+	_kind = "employee"
+	_index = employee_id
+	visible = true
+	_refresh()
+
+
 func close() -> void:
 	_kind = ""
 	visible = false
@@ -101,6 +110,30 @@ func _refresh() -> void:
 		_refresh_coral()
 	elif _kind == "equipment":
 		_refresh_equipment()
+	elif _kind == "employee":
+		_refresh_employee()
+
+
+func _refresh_employee() -> void:
+	var e := {}
+	for x: Dictionary in GameState.staff:
+		if int(x["id"]) == _index:
+			e = x
+	if e.is_empty():
+		close()
+		return
+	var role: Dictionary = DataLoader.staff_roles()[e["role"]]
+	_title.text = str(e["name"])
+	_move.visible = false
+	_maintain.visible = false
+	var oxygen := float(e["oxygen"])
+	_set_health(maxf(oxygen, 0.0), "Oxígeno %d %% · %s" % [int(round(oxygen * 100.0)), StaffLogic.STATE_NAMES.get(e["state"], e["state"])])
+	_details.text = "%s · %s · %s $/min
+%s
+%s" % [
+		role["name"], WorkshopPanel._stars(int(e["rank"])), UI.fmt(float(e["salary"])),
+		WorkshopPanel._trait_text(str(e["trait"])), WorkshopPanel.queue_text(e),
+	]
 
 
 func _refresh_coral() -> void:
@@ -111,6 +144,7 @@ func _refresh_coral() -> void:
 	var coral: Dictionary = DataLoader.corals()[slot["coral"]]
 	_title.text = str(coral["name"])
 	_move.visible = false
+	_maintain.visible = true
 	if not GameState.is_built(slot):
 		_set_health(1.0, "En construcción: faltan %s" % UI.fmt_time(float(slot["build_left"])))
 		_details.text = "Cuando termine dará %s Atractivo/s." % UI.fmt(float(coral["attraction_per_second"]))
@@ -136,6 +170,13 @@ func _refresh_equipment() -> void:
 	var data := GameState.equipment_data(_index)
 	_title.text = str(data["name"])
 	_move.visible = true
+	_maintain.visible = true
+	if data["resource"] == "rest":
+		_set_health(1.0, "No se degrada")
+		_details.text = "Aquí descansan los empleados para recuperar el oxígeno.
+Mover es gratis."
+		_set_maintain(0.0, false)
+		return
 	var health := float(e["health"])
 	_set_health(health, "Salud %d %%" % int(round(health * 100.0)))
 	var resource := str(data["resource"])

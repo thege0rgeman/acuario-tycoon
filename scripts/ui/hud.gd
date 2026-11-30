@@ -105,6 +105,11 @@ func show_equipment_info(index: int) -> void:
 	info_popup.show_equipment(index)
 
 
+func show_employee_info(employee_id: int) -> void:
+	close_panel()
+	info_popup.show_employee(employee_id)
+
+
 func hide_info() -> void:
 	info_popup.close()
 

@@ -4,6 +4,7 @@ extends Node
 ## Para ir rápido usa ticks de 1 s (las reglas son las mismas que con 0,25 s).
 
 const Bot = preload("res://tests/bot_player.gd")
+const Report = preload("res://tests/sim_report.gd")
 const MAX_HOURS := 80
 const TICK := 1.0
 ## Referencia: objetivos ANTERIORES de ECONOMIA.md §1 (buen jugador, horas activas), en minutos.
@@ -15,6 +16,9 @@ func _ready() -> void:
 	SaveSystem.enabled = false
 	Economy.paused = true
 	Economy.tick_interval = TICK
+	var note := Report.apply_overrides()
+	if note != "":
+		print("Propuesta: " + note)
 	var bot := Bot.new()
 	bot.setup()
 	var opened := {1: 0.0}
@@ -31,9 +35,10 @@ func _ready() -> void:
 		var hour := seconds / 3600
 		if hour != last_hour:
 			last_hour = hour
-			print("[%d h] salas %d · $ %.0f · Atractivo %.0f/s · ★ %.0f · plantilla %d · %s" % [
-				hour, GameState.rooms_open, GameState.money, GameState.attraction_capacity(),
-				GameState.popularity, GameState.staff.size(), _coral_summary()])
+			print("[%d h] salas %d · $ %.0f · Atractivo %.0f/s · ★ %.0f" % [
+				hour, GameState.rooms_open, GameState.money, GameState.attraction_capacity(), GameState.popularity])
+			if hour % 5 == 0:
+				print("      " + Report.snapshot())
 	print("")
 	print("Simulación: %.0f s reales para %.1f h de juego" % [(Time.get_ticks_msec() - t0) / 1000.0, seconds / 3600.0])
 	print("sala\tminuto\thoras\tobjetivo §1\tdesviación")

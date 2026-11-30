@@ -11,6 +11,7 @@ const EQUIPMENT := "res://data/equipment.json"
 const STAFF := "res://data/staff.json"
 const WORKSHOP := "res://data/workshop.json"
 const ROOMS := "res://data/rooms.json"
+const RESEARCH := "res://data/research.json"
 
 static var _cache: Dictionary = {}
 
@@ -105,3 +106,7 @@ static func staff_names() -> Dictionary:
 
 static func workshop_upgrades() -> Dictionary:
 	return list_by_id(WORKSHOP, "upgrades")
+
+
+static func research() -> Dictionary:
+	return list_by_id(RESEARCH, "research")

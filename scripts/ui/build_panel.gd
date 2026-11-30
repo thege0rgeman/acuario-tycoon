@@ -8,15 +8,44 @@ const UI = preload("res://scripts/ui/ui_kit.gd")
 
 var _buttons: Dictionary = {}  # coral_id -> Button
 var _locks: Dictionary = {}  # coral_id -> Label "Requiere sala N"
+var _reef_box: VBoxContainer
+var _reef_rows: Array = []  # [{reef, label, button}]
 
 
 func _ready() -> void:
 	add_theme_constant_override("separation", 20)
+	add_child(UI.label("Corales", &"TitleLabel", UI.COLOR_ACCENT))
 	for coral_id: String in DataLoader.corals():
 		add_child(_make_card(coral_id, DataLoader.corals()[coral_id]))
+	add_child(UI.label("Arrecifes", &"TitleLabel", UI.COLOR_ACCENT))
+	add_child(UI.label("Mejorar un arrecife añade ranuras: nivel 1 = 4, nivel 2 = 6, nivel 3 = 8, nivel 4 = 10. El precio sube con la etapa.", &"DimLabel", UI.COLOR_DIM, true))
+	_reef_box = VBoxContainer.new()
+	_reef_box.add_theme_constant_override("separation", 12)
+	add_child(_reef_box)
 	Events.money_changed.connect(func(_v: float) -> void: _refresh())
-	Events.room_opened.connect(func(_n: int) -> void: _refresh())
-	Events.game_loaded.connect(_refresh)
+	Events.room_opened.connect(func(_n: int) -> void: _rebuild_reefs())
+	Events.reef_changed.connect(func(_r: int) -> void: _rebuild_reefs())
+	Events.game_loaded.connect(_rebuild_reefs)
+	_rebuild_reefs()
+
+
+func _rebuild_reefs() -> void:
+	for child in _reef_box.get_children():
+		child.queue_free()
+	_reef_rows.clear()
+	for r in GameState.reefs.size():
+		var card := UI.card()
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 20)
+		card.add_child(row)
+		var label := UI.label("", &"", UI.COLOR_TEXT, true)
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(label)
+		var button := UI.fixed_button("Mejorar", 300.0)
+		button.pressed.connect(func() -> void: GameState.upgrade_reef(r))
+		row.add_child(button)
+		_reef_box.add_child(card)
+		_reef_rows.append({"reef": r, "label": label, "button": button})
 	_refresh()
 
 
@@ -59,3 +88,19 @@ func _refresh() -> void:
 		var unlocked := GameState.is_unlocked(coral)
 		(_buttons[coral_id] as Button).disabled = not unlocked or not GameState.can_afford(float(coral["price"]))
 		(_locks[coral_id] as Label).visible = not unlocked
+	for item: Dictionary in _reef_rows:
+		var r := int(item["reef"])
+		if r >= GameState.reefs.size():
+			continue
+		var level := GameState.reef_level(r)
+		var price := GameState.reef_upgrade_price(r)
+		var reason := GameState.reef_upgrade_lock_reason(r)
+		var text := "Sala %d: %s · nivel %d (%d ranuras)" % [r + 1, GameState.room_data(r + 1).get("name", ""), level, (GameState.reefs[r]["slots"] as Array).size()]
+		if price >= 0.0:
+			text += "\nNivel %d: $ %s" % [level + 1, UI.fmt(price)]
+		if reason != "" and reason != "Falta dinero":
+			text += " · " + reason
+		(item["label"] as Label).text = text
+		var b: Button = item["button"]
+		b.disabled = reason != ""
+		b.text = "Máximo" if price < 0.0 else "Mejorar"

@@ -96,6 +96,12 @@ func _employee_card(e: Dictionary) -> Control:
 	var queue := UI.label("", &"DimLabel", UI.COLOR_DIM, true)
 	info.add_child(queue)
 	row.add_child(info)
+	var fire := UI.fixed_button("Despedir", 220.0)
+	fire.theme_type_variation = &"SecondaryButton"
+	fire.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var id := int(e["id"])
+	fire.pressed.connect(func() -> void: StaffLogic.fire(id))
+	row.add_child(fire)
 	_live.append({"id": e["id"], "state": state, "oxygen": oxygen, "queue": queue})
 	return card
 

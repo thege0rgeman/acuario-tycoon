@@ -43,6 +43,12 @@ func cell_pos_to_world(pos: Vector2) -> Vector3:
 	return Vector3(origin.x + (pos.x + 0.5) * cell_size, 0.0, origin.y + (pos.y + 0.5) * cell_size)
 
 
+## Inversa de cell_pos_to_world: posición en casillas con decimales de un punto del mundo.
+func world_to_cell_pos(pos: Vector3) -> Vector2:
+	var origin := -world_size() / 2.0
+	return Vector2((pos.x - origin.x) / cell_size - 0.5, (pos.z - origin.y) / cell_size - 0.5)
+
+
 ## Celda que contiene un punto del mundo, o (-1, -1) si está fuera.
 func world_to_cell(pos: Vector3) -> Vector2i:
 	var origin := -world_size() / 2.0

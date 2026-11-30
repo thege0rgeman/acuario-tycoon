@@ -294,3 +294,49 @@ Objetivo: que el juego dure 3 meses y más después de abrir las 15 salas. (Dise
 - **Peces raros:** especies poco frecuentes para la enciclopedia, que aparecen según los corales, la sala y el océano.
 - **Eventos temporales:** temporadas con grupos especiales, decoración y premios (p. ej. migración de ballenas, festival de corales).
 - Monetización igual que el resto: todo alcanzable jugando; pagar o ver anuncios solo acelera.
+
+## 17. PROPUESTA (pendiente del visto bueno de Jordi): plataformas de equipos, arrecifes con niveles y calendario
+
+Rama `propuesta-calendario`. Nada de esta sección es definitivo hasta que Jordi lo apruebe.
+
+**Problema detectado:** los equipos de tier alto cuestan mucho más por unidad de capacidad (T1 10 $/unidad … T6 2.177 $/unidad),
+así que lo más barato era poner T1 a montones; solo lo frenaba el tamaño de la cuadrícula.
+
+| Cambio | Dónde | Valor propuesto |
+|---|---|---|
+| Plataformas de equipos por sala (la Cámara no ocupa) | `rooms.json` `equipment_platforms` | 6 por sala (las mejoras de sala, Fase 4b, añadirán más) |
+| Al llenar las plataformas | — | para crecer hay que vender (50 %) y poner equipos de tier superior |
+| Precio por unidad de capacidad de los equipos | `equipment.json` | ×2 por tier: 10 · 20 · 40 · 80 · 160 · 320 $/unidad (capacidades de §4 sin cambios) |
+| Niveles de arrecife | `reefs.json` `levels` | nivel 1 = 4 ranuras · 2 = 6 · 3 = 8 · 4 = 10 |
+| Precio de mejorar un arrecife | `reefs.json` `price_best_coral` | nivel 2 = 2× · nivel 3 = 4× · nivel 4 = 8× el precio del mejor coral desbloqueado (escala con la etapa) |
+| Niveles 3 y 4 | `research.json` | requieren la investigación "Densidad de arrecife"; hasta la Fase 4b se considera desbloqueada al abrir la sala 4 |
+| Despedir empleados | código | gratis; necesario porque los sueldos suben al cambiar de etapa |
+
+Consecuencia del ×2: con las capacidades de §4, la infraestructura de un coral de tier alto pasa a costar mucho menos en
+proporción (p. ej. la Luz de un coral T6 cuesta ~2,9 M frente a 140 M del coral). El límite de plataformas es lo que obliga a
+subir de tier.
+
+Bot de la simulación (`tests/bot_player.gd`): llena ranuras con el coral que mejor se amortiza; equipos con la opción más
+barata de ≤ 3 unidades que quepa en las plataformas libres (si no caben, vende el más débil y pone uno mejor); mejora el
+arrecife de menor nivel si las 2 ranuras nuevas se amortizan en < 45 min, salvo si está ahorrando para la siguiente sala
+(Atractivo cubierto y la puede pagar en < 30 min de ingreso); despide al empleado más caro si los sueldos pasan del 20 % del
+ingreso bruto.
+
+**Reglas anti-atasco (PROPUESTA).** En la simulación, un coral caro comprado sin poder pagar sus equipos dejaba la partida
+atascada para siempre: producción al 1 % por exceso, pero mantenimiento y factura enteros → dinero en 0 y flujo negativo.
+A un jugador le podría pasar igual. Propuesta, siguiendo la regla ya aprobada para la salud ("paga lo que rinde"):
+- El mantenimiento de los corales también se escala con la penalización por exceso de Luz/Agua.
+- La factura solo cobra lo que se sirve: mín(consumo, capacidad instalada) de cada recurso.
+Con esto, quedarse sin equipos nunca da flujo negativo (test permanente).
+
+**Sueldos al cambiar de etapa (problema detectado).** Al abrir la sala que sube la etapa, cada empleado pasa a cobrar el sueldo
+de la etapa nueva (×4,8 por etapa) cuando el ingreso aún no ha crecido: en la etapa 4 un empleado cobra 3.000 $/min con un
+ingreso bruto de ~24.000 $/min, y solo cabe 1 empleado en el 10 % de §7. Despedir está disponible; el ajuste de los sueldos
+por etapa se propone con los resultados de la simulación.
+
+**Conflicto entre objetivos de §1.** Sala 10 como tarde el día 14 y sala 15 como pronto el día 49 son 35 días en 5 esperas
+(7 días de media), más que el máximo de 5 días. Se calibran dos calendarios:
+- **A**: cumple los días de §1 (esperas finales de ~7 días).
+- **B**: cumple el máximo de 5 días por espera (la sala 15 llega hacia el día 38-39).
+Calibración: `tests/sim_calendar.tscn -- --calibrate=A|B --out=...` abre cada sala el día objetivo y mide el ingreso y el
+Atractivo del bot; precio = 50 % del ingreso entre salas; Atractivo mínimo = 80 % del Atractivo del día objetivo.

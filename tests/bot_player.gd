@@ -11,6 +11,11 @@ extends RefCounted
 ##     barata que cubra lo que falte con como mucho MAX_UNITS equipos (como haría una persona).
 ##   - Contrata buzos (1 por cada 8 corales), técnicos (1 por cada 10 equipos) y un Guía si
 ##     el sueldo cabe en el staff_target_ratio (10 %) del ingreso bruto (§7).
+##   - Con las plataformas de equipos llenas, vende el equipo más débil y pone uno de tier superior.
+##   - Mejora arrecifes (más ranuras) si las ranuras nuevas se amortizan en < PATIENCE min,
+##     salvo que esté ahorrando para la siguiente sala (Atractivo cubierto y la puede pagar en
+##     < SAVE_MINUTES min de ingreso): entonces no gasta en corales ni arrecifes.
+##   - Despide al empleado más caro si los sueldos pasan del FIRE_RATIO del ingreso bruto.
 ##   - Hace a mano el mantenimiento que no cubren sus empleados (salud < 50 %).
 ##   - Compra mejoras del taller que cuesten menos de 5 min de ingreso.
 
@@ -25,6 +30,8 @@ const UPKEEP := 0.30
 const PATIENCE := 45.0
 const GROUP_BONUS := [1.0, 1.1, 1.2, 1.3, 1.4, 1.5]
 const MAX_UNITS := 3
+const SAVE_MINUTES := 30.0
+const FIRE_RATIO := 0.2
 const CORALS_PER_DIVER := 8
 const EQUIPMENT_PER_TECH := 10
 
@@ -42,10 +49,96 @@ func decide() -> void:
 		GameState.open_room()
 	_accept_groups()
 	_manual_maintenance()
-	_buy_corals()
+	if not _saving_for_room():
+		_upgrade_reefs()
+		_buy_corals()
 	_ensure_infrastructure()
+	_recover()
+	_fire()
 	_hire()
 	_buy_upgrades()
+
+
+## Atascado (producción hundida por exceso y sin dinero para equipos): recicla el coral que más
+## consume hasta que vuelva a caber en la capacidad instalada.
+func _recover() -> void:
+	for attempt in 10:
+		if GameState.production_multiplier() >= 0.9:
+			return
+		var worst := Vector2i(-1, -1)
+		var worst_use := 0.0
+		for r in GameState.reefs.size():
+			for s in (GameState.reefs[r]["slots"] as Array).size():
+				var slot := GameState.get_slot(r, s)
+				if not slot.is_empty():
+					var c: Dictionary = DataLoader.corals()[slot["coral"]]
+					if float(c["light"]) > worst_use:
+						worst_use = float(c["light"])
+						worst = Vector2i(r, s)
+		if worst.x < 0:
+			return
+		GameState.recycle_coral(worst.x, worst.y)
+		_ensure_infrastructure()
+
+
+## Ahorra para la sala si ya tiene el Atractivo y le falta poco dinero.
+func _saving_for_room() -> bool:
+	var n := GameState.next_room()
+	if n < 0 or _need_attraction():
+		return false
+	var missing := float(GameState.room_data(n)["price"]) - GameState.money
+	var net := maxf(1.0, GameState.net_per_minute())
+	return missing / net < SAVE_MINUTES
+
+
+func _upgrade_reefs() -> void:
+	# El arrecife de menor nivel primero.
+	var best_r := -1
+	for r in GameState.reefs.size():
+		if GameState.reef_upgrade_price(r) < 0.0:
+			continue
+		if best_r < 0 or GameState.reef_level(r) < GameState.reef_level(best_r):
+			best_r = r
+	if best_r < 0:
+		return
+	var reason := GameState.reef_upgrade_lock_reason(best_r)
+	if reason != "" and reason != "Falta dinero":
+		return
+	var coral := _best_payback_coral()
+	if coral == "":
+		return
+	var c: Dictionary = DataLoader.corals()[coral]
+	var price := GameState.reef_upgrade_price(best_r)
+	var total := price + 2.0 * (float(c["price"]) + _infra_cost_for(coral, {}))
+	if GameState.money < total:
+		return
+	if total / (2.0 * _gain(coral)) < PATIENCE or _need_attraction():
+		GameState.upgrade_reef(best_r)
+
+
+## Coral con mejor amortización (precio + equipos) para una ranura vacía.
+func _best_payback_coral() -> String:
+	var best := ""
+	var best_payback := INF
+	for id: String in DataLoader.corals():
+		var c: Dictionary = DataLoader.corals()[id]
+		if not GameState.is_unlocked(c) or _gain(id) <= 0.0:
+			continue
+		var payback := (float(c["price"]) + _infra_cost_for(id, {})) / _gain(id)
+		if payback < best_payback:
+			best_payback = payback
+			best = id
+	return best
+
+
+func _fire() -> void:
+	var gross := _gross_income()
+	while not GameState.staff.is_empty() and GameState.salaries_per_minute() > FIRE_RATIO * gross:
+		var worst: Dictionary = GameState.staff[0]
+		for e: Dictionary in GameState.staff:
+			if StaffLogic.employee_salary(e) > StaffLogic.employee_salary(worst):
+				worst = e
+		StaffLogic.fire(int(worst["id"]))
 
 
 func _accept_groups() -> void:
@@ -160,9 +253,15 @@ func _worst_slot() -> Vector2i:
 
 # --- Infraestructura ------------------------------------------------------------
 
-## Opción más barata para cubrir `missing` de un recurso con <= MAX_UNITS equipos:
-## { "type": id, "count": n, "cost": $ }. Si ninguna cabe en MAX_UNITS, el tier más alto.
+func _free_platforms() -> int:
+	return GameState.equipment_platforms() - GameState.platforms_used()
+
+
+## Opción más barata para cubrir `missing` de un recurso con <= MAX_UNITS equipos y sin
+## pasar de las plataformas libres: { "type": id, "count": n, "cost": $ }.
+## Si ninguna cabe, el tier más alto (y habrá que vender equipos débiles para hacerle sitio).
 func _cheapest_cover(resource: String, missing: float) -> Dictionary:
+	var limit := mini(MAX_UNITS, _free_platforms())
 	var best := {}
 	var top := {}
 	for id: String in DataLoader.equipment_types():
@@ -173,7 +272,7 @@ func _cheapest_cover(resource: String, missing: float) -> Dictionary:
 		var option := {"type": id, "count": n, "cost": n * float(e["price"])}
 		if top.is_empty() or int(e["tier"]) > int(DataLoader.equipment_types()[top["type"]]["tier"]):
 			top = option
-		if n <= MAX_UNITS and (best.is_empty() or float(option["cost"]) < float(best["cost"])):
+		if n <= limit and (best.is_empty() or float(option["cost"]) < float(best["cost"])):
 			best = option
 	return best if not best.is_empty() else top
 
@@ -190,17 +289,41 @@ func _infra_cost_for(coral_id: String, replaced: Dictionary) -> float:
 	var settings := DataLoader.equipment_settings()
 	var elec := light * float(settings.get("electricity_per_light", 0)) + water * float(settings.get("electricity_per_water", 0))
 	var cost := 0.0
+	var free := _free_platforms()
 	for pair: Array in [["light", light], ["water", water], ["electricity", elec]]:
 		var spare := GameState.resource_capacity(pair[0]) - GameState.resource_used(pair[0])
 		var missing := float(pair[1]) - spare
-		if missing > 0.0:
-			cost += float(_cheapest_cover(pair[0], missing).get("cost", 0.0))
+		if missing <= 0.0:
+			continue
+		var cover := _cheapest_cover(pair[0], missing)
+		if cover.is_empty():
+			return INF
+		var n := int(cover["count"])
+		if n > free:
+			# Hay que vender equipos más débiles para hacer sitio; si no los hay, no se puede.
+			var cap := float(DataLoader.equipment_types()[cover["type"]]["capacity"])
+			if _weaker_equipment_count(cap) < n - free:
+				return INF
+			free = 0
+		else:
+			free -= n
+		cost += float(cover["cost"])
 	return cost
 
 
+## Equipos (sin contar la Cámara) con menos capacidad que `cap`: candidatos a venderse.
+func _weaker_equipment_count(cap: float) -> int:
+	var n := 0
+	for i in GameState.equipment.size():
+		var d := GameState.equipment_data(i)
+		if d["resource"] != "rest" and float(d["capacity"]) < cap:
+			n += 1
+	return n
+
+
 func _ensure_infrastructure() -> void:
-	# Primero Luz y Agua, después Electricidad (depende de las otras dos).
-	for res: String in ["light", "water", "electricity"]:
+	# Primero la Electricidad: si falta, focos y filtros rinden menos y parece que falta Luz/Agua.
+	for res: String in ["electricity", "light", "water"]:
 		for attempt in 6:
 			var missing := GameState.resource_used(res) - GameState.resource_capacity(res)
 			if missing <= 0.0:
@@ -210,12 +333,38 @@ func _ensure_infrastructure() -> void:
 				break
 			var placed := 0
 			for i in int(cover["count"]):
+				if _free_platforms() <= 0 and not _make_room_for(str(cover["type"])):
+					break
 				var cell := _free_cell()
 				if cell.x < 0 or not GameState.place_equipment(str(cover["type"]), cell):
 					break
 				placed += 1
 			if placed == 0:
 				break
+
+
+## Plataformas llenas: vende el equipo de menor capacidad (si es peor que `type_id`).
+func _make_room_for(type_id: String) -> bool:
+	var new_data: Dictionary = DataLoader.equipment_types()[type_id]
+	if not GameState.can_afford(float(new_data["price"])):
+		return false
+	var worst := -1
+	var worst_cap := float(new_data["capacity"])
+	for i in GameState.equipment.size():
+		var d := GameState.equipment_data(i)
+		if d["resource"] == "rest":
+			continue
+		# Solo se vende un equipo si después no falta su recurso
+		var res := str(d["resource"])
+		var spare := GameState.resource_capacity(res) - GameState.resource_used(res)
+		if d["resource"] != new_data["resource"] and spare < float(d["capacity"]):
+			continue
+		if float(d["capacity"]) < worst_cap:
+			worst_cap = float(d["capacity"])
+			worst = i
+	if worst < 0:
+		return false
+	return GameState.sell_equipment(worst)
 
 
 func _free_cell() -> Vector2i:

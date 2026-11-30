@@ -24,6 +24,7 @@ func setup(sand_grid: Node3D) -> void:
 	Events.sim_tick.connect(func(_dt: float) -> void: refresh())
 	Events.game_loaded.connect(rebuild)
 	Events.room_opened.connect(func(_n: int) -> void: rebuild())
+	Events.reef_changed.connect(func(_r: int) -> void: rebuild())
 
 
 func rebuild() -> void:
@@ -99,12 +100,9 @@ func reef_top(reef_index: int) -> float:
 	return float(reef_type.get("height", 0.4))
 
 
-## Celda de la cuadrícula que ocupa una ranura.
-func slot_cell(reef_index: int, slot_index: int) -> Vector2i:
-	var reef: Dictionary = GameState.reefs[reef_index]
-	var w := int(DataLoader.reef_types()[reef["type"]]["size_cells"][0])
-	var origin: Vector2i = reef["cell"]
-	return origin + Vector2i(slot_index % w, slot_index / w)
+## Centro en el mundo de una ranura (sobre la plataforma).
+func slot_world(reef_index: int, slot_index: int) -> Vector3:
+	return grid.cell_pos_to_world(GameState.slot_position(reef_index, slot_index)) + Vector3(0, reef_top(reef_index), 0)
 
 
 ## Ranura bajo un punto de la pantalla: Vector2i(arrecife, ranura) o (-1, -1).
@@ -122,9 +120,11 @@ func pick_slot(camera: Camera3D, screen_pos: Vector2) -> Vector2i:
 		var hit: Variant = plane.intersects_ray(camera.project_ray_origin(screen_pos), camera.project_ray_normal(screen_pos))
 		if hit == null:
 			continue
-		var cell: Vector2i = grid.world_to_cell(hit)
+		var p: Vector2 = grid.world_to_cell_pos(hit)
+		var half := GameState.slot_width(r) / 2.0
 		for s in (GameState.reefs[r]["slots"] as Array).size():
-			if slot_cell(r, s) == cell:
+			var c := GameState.slot_position(r, s)
+			if absf(p.x - c.x) <= half and absf(p.y - c.y) <= 0.5:
 				return Vector2i(r, s)
 	return Vector2i(-1, -1)
 
@@ -150,11 +150,12 @@ func _build_reef(r: int) -> void:
 	# Ranuras y corales
 	var markers: Array = []
 	var corals: Array = []
+	var w := GameState.slot_width(r) * cell_size
 	for s in (reef["slots"] as Array).size():
-		var center: Vector3 = grid.cell_to_world(slot_cell(r, s))
+		var center := slot_world(r, s)
 		var marker := MeshInstance3D.new()
 		var plate := BoxMesh.new()
-		plate.size = Vector3(cell_size - SLOT_MARGIN, 0.05, cell_size - SLOT_MARGIN)
+		plate.size = Vector3(w - SLOT_MARGIN * w / cell_size, 0.05, cell_size - SLOT_MARGIN)
 		marker.mesh = plate
 		marker.position = Vector3(center.x, top + 0.025, center.z)
 		add_child(marker)
@@ -162,7 +163,7 @@ func _build_reef(r: int) -> void:
 
 		var coral := MeshInstance3D.new()
 		var cbox := BoxMesh.new()
-		cbox.size = Vector3(cell_size - SLOT_MARGIN * 2.0, 1.0, cell_size - SLOT_MARGIN * 2.0)
+		cbox.size = Vector3(w - SLOT_MARGIN * 2.0 * w / cell_size, 1.0, cell_size - SLOT_MARGIN * 2.0)
 		coral.mesh = cbox
 		coral.position = Vector3(center.x, top, center.z)
 		coral.visible = false

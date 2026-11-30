@@ -15,6 +15,7 @@ signal workshop_unlocked
 signal room_opened(room_number: int)
 signal stage_changed(old_stage: int, new_stage: int)
 signal offers_changed
+signal reef_changed(reef_index: int)
 signal maintenance_done
 signal group_started(group_id: String)
 signal group_finished(group_id: String, payment: float)

@@ -9,7 +9,29 @@
 				2
 			],
 			"height": 0.4,
-			"color": "#8a9099"
+			"color": "#8a9099",
+			"levels": [
+				{
+					"slots": 4,
+					"price_best_coral": 0
+				},
+				{
+					"slots": 6,
+					"price_best_coral": 2
+				},
+				{
+					"slots": 8,
+					"price_best_coral": 4,
+					"requires_research": "densidad_arrecife"
+				},
+				{
+					"slots": 10,
+					"price_best_coral": 8,
+					"requires_research": "densidad_arrecife"
+				}
+			],
+			"layout_rows": 2
 		}
-	]
+	],
+	"_fuente": "docs/ECONOMIA.md §17 (PROPUESTA). Nivel N: ranuras y precio = price_best_coral x precio del mejor coral desbloqueado."
 }

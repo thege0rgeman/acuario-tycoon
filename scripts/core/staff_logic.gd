@@ -116,6 +116,16 @@ static func hire(candidate: Dictionary) -> bool:
 	return true
 
 
+## Despedir es gratis; el empleado deja sus tareas.
+static func fire(employee_id: int) -> bool:
+	for i in GameState.staff.size():
+		if int(GameState.staff[i]["id"]) == employee_id:
+			GameState.staff.remove_at(i)
+			Events.staff_changed.emit()
+			return true
+	return false
+
+
 static func _weighted_index(weights: Array) -> int:
 	var total := 0.0
 	for w in weights:
@@ -190,19 +200,11 @@ static func task_health(task: Dictionary) -> float:
 	return float(GameState.equipment[i]["health"]) if i < GameState.equipment.size() else 1.0
 
 
-static func task_cell(task: Dictionary) -> Vector2i:
-	if task["kind"] == "coral":
-		var reef: Dictionary = GameState.reefs[int(task["reef"])]
-		var w := int(DataLoader.reef_types()[reef["type"]]["size_cells"][0])
-		var origin: Vector2i = reef["cell"]
-		var s := int(task["slot"])
-		return origin + Vector2i(s % w, s / w)
-	return GameState.equipment[int(task["index"])]["cell"]
-
-
 ## Punto (en casillas) donde se pone el empleado para trabajar: junto al objeto.
 static func task_spot(task: Dictionary) -> Vector2:
-	var c := task_cell(task)
+	if task["kind"] == "coral":
+		return GameState.slot_position(int(task["reef"]), int(task["slot"])) + Vector2(0.0, 0.45)
+	var c: Vector2i = GameState.equipment[int(task["index"])]["cell"]
 	return Vector2(c.x, c.y) + Vector2(0.0, 0.45)
 
 

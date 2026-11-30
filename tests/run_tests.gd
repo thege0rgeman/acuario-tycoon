@@ -45,6 +45,10 @@ func _ready() -> void:
 	_test_workshop_unlock()
 	_test_salary_stage()
 	_test_cache()
+	_test_reef_levels()
+	_test_platforms()
+	_test_fire()
+	_test_overload_never_traps()
 	_test_save_load()
 	_test_format()
 
@@ -204,11 +208,10 @@ func _test_expenses() -> void:
 	check(bill > 0.0, "un coral construido genera factura de recursos")
 	check(is_equal_approx(GameState.expenses_per_minute(), att * 30.0 * 0.12 + bill), "gastos = Atractivo x R x coral_upkeep_ratio + factura")
 
-	# Suelo: sin equipos (sin Luz ni Agua) la producción cae pero la factura sigue -> flujo negativo.
+	# Suelo: con sueldos y sin ingresos el flujo continuo es negativo.
 	_fresh()
-	_build_corals("blando", 2)
-	GameState.equipment = []
-	check(GameState.cashflow_per_minute() < 0.0, "sin equipos el flujo continuo es negativo")
+	_hire("buzo")
+	check(GameState.cashflow_per_minute() < 0.0, "con sueldos y sin corales el flujo continuo es negativo")
 	GameState.money = 0.0
 	Economy.advance(30.0)
 	check(GameState.money == 0.0, "los gastos no bajan el dinero de 0")
@@ -601,9 +604,17 @@ func _test_doc_tables() -> void:
 		"matriz_luminica": [1600, 430000], "depuradora_uv": [1300, 390000], "turbina_mareomotriz": [1200, 270000],
 		"sol_artificial": [8400, 6400000], "planta_osmosis": [6700, 5600000], "planta_geotermica": [6200, 4000000],
 		"aurora_abisal": [45000, 98000000], "pradera_posidonia": [36000, 86000000], "reactor_fusion": [33000, 61000000]}
+	# PROPUESTA §17: capacidades de §4; precio por unidad x2 por tier respecto al T1 de su recurso.
+	var t1_unit := {}
+	for id: String in DataLoader.equipment_types():
+		var e: Dictionary = DataLoader.equipment_types()[id]
+		if int(e["tier"]) == 1 and e["resource"] != "rest":
+			t1_unit[e["resource"]] = float(e["price"]) / float(e["capacity"])
 	for id: String in eq_doc:
 		var e: Dictionary = DataLoader.equipment_types()[id]
-		check(float(e["capacity"]) == eq_doc[id][0] and float(e["price"]) == eq_doc[id][1], "equipo %s según §4" % id)
+		var unit := float(e["price"]) / float(e["capacity"])
+		var expected: float = float(t1_unit[e["resource"]]) * pow(2.0, int(e["tier"]) - 1)
+		check(float(e["capacity"]) == eq_doc[id][0] and absf(unit - expected) / expected < 0.02, "equipo %s: capacidad §4, precio x2 por tier (§17)" % id)
 	var rooms_doc := [[0, 0], [880, 4.5], [13000, 45], [28000, 140], [170000, 480], [380000, 1200], [2400000, 4000],
 		[5400000, 9400], [12000000, 11000], [37000000, 38000], [81000000, 84000], [180000000, 92000],
 		[560000000, 320000], [1200000000, 700000], [2700000000, 760000]]
@@ -749,6 +760,79 @@ func _test_cache() -> void:
 	GameState.end_cache()
 	check(plain == cached and stale == cached, "dentro de un tick la caché devuelve el mismo valor")
 	check(GameState.attraction_capacity() < plain, "fuera de un tick no hay caché")
+
+
+func _test_reef_levels() -> void:
+	_fresh()
+	check(GameState.reef_level(0) == 1 and (GameState.reefs[0]["slots"] as Array).size() == 4, "nivel 1 = 4 ranuras")
+	check(is_equal_approx(GameState.reef_upgrade_price(0), 2.0 * 220.0), "nivel 2 cuesta 2 x el mejor coral (etapa 1)")
+	_build_corals("blando", 4)
+	check(GameState.upgrade_reef(0), "mejorar el arrecife a nivel 2")
+	check((GameState.reefs[0]["slots"] as Array).size() == 6, "nivel 2 = 6 ranuras")
+	check(GameState.get_slot(0, 3).get("coral", "") == "blando", "los corales se conservan al mejorar")
+	check(GameState.reef_upgrade_lock_reason(0).begins_with("Requiere investigación"), "el nivel 3 requiere Densidad de arrecife")
+	# Las ranuras quedan dentro de la plataforma y no se solapan
+	var inside := true
+	var cell: Vector2i = GameState.reefs[0]["cell"]
+	for s in 6:
+		var p := GameState.slot_position(0, s)
+		inside = inside and p.x > cell.x - 0.5 and p.x < cell.x + 1.5 and p.y > cell.y - 0.5 and p.y < cell.y + 1.5
+	check(inside, "las 6 ranuras caben en la plataforma")
+	check(GameState.slot_position(0, 0) != GameState.slot_position(0, 1), "las ranuras no se solapan")
+	_open_rooms(4)
+	check(GameState.research_unlocked("densidad_arrecife"), "Densidad de arrecife desbloqueada en la sala 4 (provisional)")
+	GameState.money = 1e12
+	check(GameState.upgrade_reef(0) and GameState.upgrade_reef(0), "niveles 3 y 4")
+	check((GameState.reefs[0]["slots"] as Array).size() == 10, "nivel 4 = 10 ranuras")
+	check(not GameState.upgrade_reef(0) and GameState.reef_upgrade_lock_reason(0) == "Nivel máximo", "no hay nivel 5")
+	check(is_equal_approx(GameState.reef_upgrade_price(1), 2.0 * 43000.0), "en la etapa 3 el nivel 2 cuesta 2 x coral cerebro")
+	# Un buzo atiende las ranuras nuevas
+	_fresh()
+	_build_corals("blando", 4)
+	GameState.upgrade_reef(0)
+	GameState.place_coral(0, 5, "blando")
+	GameState.get_slot(0, 5)["build_left"] = 0.0
+	GameState.get_slot(0, 5)["health"] = 0.5
+	_hire("buzo")
+	Economy.advance(40.0)
+	check(float(GameState.get_slot(0, 5)["health"]) > 0.95, "el buzo cuida los corales de las ranuras nuevas")
+	# Guardado
+	check(SaveSystem.save_game(), "guardar con arrecife de nivel 2")
+	GameState.reset()
+	SaveSystem.load_game()
+	check(GameState.reef_level(0) == 2 and (GameState.reefs[0]["slots"] as Array).size() == 6, "el nivel del arrecife se guarda")
+	SaveSystem.delete_save()
+
+
+func _test_platforms() -> void:
+	_fresh()
+	check(GameState.equipment_platforms() == 6 and GameState.platforms_used() == 3, "sala 1: 6 plataformas, 3 ocupadas")
+	for i in 3:
+		check(GameState.place_equipment("foco_led", Vector2i(i, 0)), "colocar equipo %d" % (i + 4))
+	check(GameState.equipment_lock_reason("foco_led") == "Sin plataformas libres", "con 6 equipos no caben más")
+	check(not GameState.place_equipment("foco_led", Vector2i(5, 0)), "no se coloca sin plataforma")
+	check(GameState.place_equipment("camara_descompresion", Vector2i(6, 0)), "la Cámara no ocupa plataforma")
+	GameState.sell_equipment(0)
+	check(GameState.place_equipment("foco_led", Vector2i(7, 0)), "al vender queda una plataforma libre")
+	_open_rooms(2)
+	check(GameState.equipment_platforms() == 12, "cada sala da 6 plataformas más")
+
+
+## PROPUESTA §17: con exceso de Luz/Agua el mantenimiento y la factura bajan (nunca atasca).
+func _test_overload_never_traps() -> void:
+	_fresh()
+	_build_corals("blando", 4)
+	GameState.equipment = []
+	check(GameState.cashflow_per_minute() >= 0.0, "sin equipos el flujo no es negativo (paga lo que rinde y lo que se sirve)")
+	check(is_equal_approx(GameState.resource_bill_per_minute(), 0.0), "sin capacidad no hay factura")
+
+
+func _test_fire() -> void:
+	_fresh()
+	var b := _hire("buzo")
+	_hire("tecnico")
+	check(StaffLogic.fire(int(b["id"])), "despedir")
+	check(GameState.staff.size() == 1 and is_equal_approx(GameState.salaries_per_minute(), 25.0), "despedir quita el sueldo")
 
 
 func _test_save_load() -> void:

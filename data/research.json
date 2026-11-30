@@ -1,0 +1,11 @@
+{
+	"_fuente": "Provisional hasta la Fase 4b: las investigaciones se consideran desbloqueadas al abrir unlock_room. ECONOMIA.md §17.",
+	"research": [
+		{
+			"id": "densidad_arrecife",
+			"name": "Densidad de arrecife",
+			"description": "Permite los niveles 3 y 4 de los arrecifes",
+			"unlock_room": 4
+		}
+	]
+}

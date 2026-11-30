@@ -12,7 +12,7 @@ var money: float = 0.0
 var science: float = 0.0
 var popularity: float = 0.0
 
-## Arrecifes: [{ "type": String, "cell": Vector2i, "slots": [ranura, ...] }]
+## Arrecifes: [{ "type": String, "cell": Vector2i, "level": 1-4, "slots": [ranura, ...] }]
 ## Ranura vacía = {}. Ocupada = { "coral": id, "build_left": s que faltan, "health": 0..1 }.
 var reefs: Array = []
 
@@ -248,6 +248,32 @@ func grid_size() -> Vector2i:
 	return Vector2i(int(world.get("grid_width", 20)), int(world.get("grid_depth", 20)))
 
 
+## Posición (en casillas, con decimales) del centro de una ranura. El arrecife ocupa
+## size_cells casillas; las ranuras se reparten en layout_rows filas (2x2, 3x2, 4x2, 5x2).
+func slot_position(reef_index: int, slot_index: int) -> Vector2:
+	var reef: Dictionary = reefs[reef_index]
+	var rt: Dictionary = DataLoader.reef_types()[reef["type"]]
+	var size_cells: Array = rt["size_cells"]
+	var rows := int(rt.get("layout_rows", 2))
+	var count := (reef["slots"] as Array).size()
+	var cols := int(ceil(float(count) / rows))
+	var origin: Vector2i = reef["cell"]
+	var w := float(size_cells[0])
+	var h := float(size_cells[1])
+	var col := slot_index % cols
+	var row := slot_index / cols
+	return Vector2(origin.x - 0.5 + (col + 0.5) * w / cols, origin.y - 0.5 + (row + 0.5) * h / rows)
+
+
+## Ancho (en casillas) de una ranura del arrecife, para dibujar y tocar.
+func slot_width(reef_index: int) -> float:
+	var reef: Dictionary = reefs[reef_index]
+	var rt: Dictionary = DataLoader.reef_types()[reef["type"]]
+	var rows := int(rt.get("layout_rows", 2))
+	var cols := int(ceil(float((reef["slots"] as Array).size()) / rows))
+	return float(rt["size_cells"][0]) / cols
+
+
 func reef_cells(reef_index: int) -> Array[Vector2i]:
 	var reef: Dictionary = reefs[reef_index]
 	var size_cells: Array = DataLoader.reef_types()[reef["type"]]["size_cells"]
@@ -322,6 +348,104 @@ func care_needed() -> Dictionary:
 		if needs_care(float(e["health"])):
 			equip += 1
 	return {"corals": corals, "equipment": equip}
+
+
+# --- Niveles de arrecife (PROPUESTA §17) ---------------------------------------
+
+func reef_levels(reef_index: int) -> Array:
+	return DataLoader.reef_types()[reefs[reef_index]["type"]].get("levels", [{"slots": 4}])
+
+
+func reef_level(reef_index: int) -> int:
+	return int(reefs[reef_index].get("level", 1))
+
+
+## Investigación: hasta la Fase 4b se considera desbloqueada al abrir su sala (data/research.json).
+func research_unlocked(research_id: String) -> bool:
+	var r: Dictionary = DataLoader.research().get(research_id, {})
+	return not r.is_empty() and rooms_open >= int(r.get("unlock_room", 99))
+
+
+## Precio del coral más caro desbloqueado (escala los precios con la etapa).
+func best_coral_price() -> float:
+	var best := 0.0
+	for id: String in DataLoader.corals():
+		var c: Dictionary = DataLoader.corals()[id]
+		if is_unlocked(c):
+			best = maxf(best, float(c["price"]))
+	return best
+
+
+## Precio del siguiente nivel del arrecife, o -1 si ya está al máximo.
+func reef_upgrade_price(reef_index: int) -> float:
+	var levels := reef_levels(reef_index)
+	var next := reef_level(reef_index) + 1
+	if next > levels.size():
+		return -1.0
+	return float(levels[next - 1].get("price_best_coral", 0)) * best_coral_price()
+
+
+## "" si se puede mejorar el arrecife, o el motivo.
+func reef_upgrade_lock_reason(reef_index: int) -> String:
+	var levels := reef_levels(reef_index)
+	var next := reef_level(reef_index) + 1
+	if next > levels.size():
+		return "Nivel máximo"
+	var need := str(levels[next - 1].get("requires_research", ""))
+	if need != "" and not research_unlocked(need):
+		return "Requiere investigación: %s" % DataLoader.research().get(need, {}).get("name", need)
+	if not can_afford(reef_upgrade_price(reef_index)):
+		return "Falta dinero"
+	return ""
+
+
+func upgrade_reef(reef_index: int) -> bool:
+	if reef_upgrade_lock_reason(reef_index) != "":
+		return false
+	spend_money(reef_upgrade_price(reef_index))
+	var level := reef_level(reef_index) + 1
+	reefs[reef_index]["level"] = level
+	var slots: Array = reefs[reef_index]["slots"]
+	while slots.size() < int(reef_levels(reef_index)[level - 1]["slots"]):
+		slots.append({})
+	# Las tareas de corales de los empleados guardan índices de ranura: siguen siendo válidos
+	# (las ranuras nuevas se añaden al final), pero las posiciones cambian; se recalculan solas.
+	invalidate_cache()
+	Events.reef_changed.emit(reef_index)
+	return true
+
+
+# --- Plataformas de equipos (PROPUESTA §17) --------------------------------------
+
+## Plataformas para equipos: equipment_platforms por cada sala abierta.
+## (La Cámara de descompresión no ocupa plataforma.)
+func equipment_platforms() -> int:
+	var total := 0
+	for i in rooms_open:
+		total += int(room_data(i + 1).get("equipment_platforms", 999))
+	return total
+
+
+func platforms_used() -> int:
+	var n := 0
+	for e: Dictionary in equipment:
+		if DataLoader.equipment_types()[e["type"]]["resource"] != "rest":
+			n += 1
+	return n
+
+
+## "" si se puede colocar un equipo de este tipo (sin mirar la casilla), o el motivo.
+func equipment_lock_reason(type_id: String) -> String:
+	var data: Dictionary = DataLoader.equipment_types().get(type_id, {})
+	if data.is_empty():
+		return "Desconocido"
+	if not is_unlocked(data):
+		return "Bloqueado"
+	if data["resource"] != "rest" and platforms_used() >= equipment_platforms():
+		return "Sin plataformas libres"
+	if not can_afford(float(data["price"])):
+		return "Falta dinero"
+	return ""
 
 
 # --- Arrecifes y corales -------------------------------------------------------
@@ -444,7 +568,8 @@ func upkeep_attraction() -> float:
 		for slot: Dictionary in reef["slots"]:
 			if is_built(slot):
 				total += float(DataLoader.corals()[slot["coral"]]["attraction_per_second"]) * health_output(float(slot["health"]))
-	return _store("upkeep_att", total)
+	# PROPUESTA §17: también en proporción a la penalización por exceso (paga lo que rinde).
+	return _store("upkeep_att", total * production_multiplier())
 
 
 ## Atractivo/s que piden los grupos activos (comparten la capacidad).
@@ -495,8 +620,7 @@ func equipment_data(index: int) -> Dictionary:
 
 
 func can_place_equipment(type_id: String, cell: Vector2i) -> bool:
-	var data: Dictionary = DataLoader.equipment_types().get(type_id, {})
-	return not data.is_empty() and is_unlocked(data) and is_cell_free(cell) and can_afford(float(data["price"]))
+	return equipment_lock_reason(type_id) == "" and is_cell_free(cell)
 
 
 func place_equipment(type_id: String, cell: Vector2i) -> bool:
@@ -656,7 +780,8 @@ func slot_upkeep_per_minute(slot: Dictionary) -> float:
 func resource_bill_per_minute() -> float:
 	var used := 0.0
 	for res in RESOURCES:
-		used += resource_used(res)
+		# PROPUESTA §17: solo se factura lo que se sirve (hasta la capacidad instalada).
+		used += minf(resource_used(res), resource_capacity(res))
 	return used * econ("resource_bill")
 
 
@@ -862,7 +987,7 @@ func to_dict() -> Dictionary:
 	var reefs_out: Array = []
 	for reef: Dictionary in reefs:
 		var cell: Vector2i = reef["cell"]
-		reefs_out.append({"type": reef["type"], "cell": [cell.x, cell.y], "slots": (reef["slots"] as Array).duplicate(true)})
+		reefs_out.append({"type": reef["type"], "cell": [cell.x, cell.y], "level": reef.get("level", 1), "slots": (reef["slots"] as Array).duplicate(true)})
 	var equipment_out: Array = []
 	for e: Dictionary in equipment:
 		var ecell: Vector2i = e["cell"]
@@ -895,7 +1020,7 @@ func from_dict(d: Dictionary) -> void:
 		for r: Dictionary in d["reefs"]:
 			if not DataLoader.reef_types().has(str(r.get("type", ""))):
 				continue
-			var reef := _new_reef(str(r["type"]), Vector2i(int(r["cell"][0]), int(r["cell"][1])))
+			var reef := _new_reef(str(r["type"]), Vector2i(int(r["cell"][0]), int(r["cell"][1])), int(r.get("level", 1)))
 			var saved_slots: Array = r.get("slots", [])
 			for i in mini(saved_slots.size(), (reef["slots"] as Array).size()):
 				var s: Dictionary = saved_slots[i]
@@ -984,11 +1109,14 @@ func _initial_equipment() -> Array:
 	return out
 
 
-func _new_reef(type_id: String, cell: Vector2i) -> Dictionary:
+func _new_reef(type_id: String, cell: Vector2i, level: int = 1) -> Dictionary:
+	var rt: Dictionary = DataLoader.reef_types().get(type_id, {})
+	var levels: Array = rt.get("levels", [{"slots": rt.get("slots", 0)}])
+	level = clampi(level, 1, levels.size())
 	var slots: Array = []
-	for i in int(DataLoader.reef_types().get(type_id, {}).get("slots", 0)):
+	for i in int(levels[level - 1]["slots"]):
 		slots.append({})
-	return {"type": type_id, "cell": cell, "slots": slots}
+	return {"type": type_id, "cell": cell, "level": level, "slots": slots}
 
 
 func _emit_all() -> void:

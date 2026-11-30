@@ -1,5 +1,5 @@
 {
-	"_fuente": "docs/ECONOMIA.md §5 y §15. Sala N = posición N en la lista. reef_cell = casilla del arrecife de 4 ranuras.",
+	"_fuente": "docs/ECONOMIA.md §5 y §15. Sala N = posición N en la lista. reef_cell = casilla del arrecife de 4 ranuras. equipment_platforms: PROPUESTA §17.",
 	"reef_type": "arrecife_basico",
 	"rooms": [
 		{
@@ -12,7 +12,8 @@
 			"reef_cell": [
 				14,
 				14
-			]
+			],
+			"equipment_platforms": 6
 		},
 		{
 			"id": "arrecife_somero",
@@ -24,7 +25,8 @@
 			"reef_cell": [
 				10,
 				14
-			]
+			],
+			"equipment_platforms": 6
 		},
 		{
 			"id": "tunel_cristal",
@@ -38,7 +40,8 @@
 			"reef_cell": [
 				14,
 				10
-			]
+			],
+			"equipment_platforms": 6
 		},
 		{
 			"id": "laboratorio",
@@ -50,7 +53,8 @@
 			"reef_cell": [
 				18,
 				14
-			]
+			],
+			"equipment_platforms": 6
 		},
 		{
 			"id": "planta_depuradora",
@@ -64,7 +68,8 @@
 			"reef_cell": [
 				14,
 				18
-			]
+			],
+			"equipment_platforms": 6
 		},
 		{
 			"id": "criadero",
@@ -78,7 +83,8 @@
 			"reef_cell": [
 				10,
 				10
-			]
+			],
+			"equipment_platforms": 6
 		},
 		{
 			"id": "sala_medusas",
@@ -92,7 +98,8 @@
 			"reef_cell": [
 				18,
 				10
-			]
+			],
+			"equipment_platforms": 6
 		},
 		{
 			"id": "central_mareomotriz",
@@ -106,7 +113,8 @@
 			"reef_cell": [
 				18,
 				18
-			]
+			],
+			"equipment_platforms": 6
 		},
 		{
 			"id": "cueva_pulpos",
@@ -118,7 +126,8 @@
 			"reef_cell": [
 				10,
 				18
-			]
+			],
+			"equipment_platforms": 6
 		},
 		{
 			"id": "restaurante",
@@ -132,7 +141,8 @@
 			"reef_cell": [
 				6,
 				14
-			]
+			],
+			"equipment_platforms": 6
 		},
 		{
 			"id": "tienda",
@@ -146,7 +156,8 @@
 			"reef_cell": [
 				14,
 				6
-			]
+			],
+			"equipment_platforms": 6
 		},
 		{
 			"id": "fosa_abisal",
@@ -158,7 +169,8 @@
 			"reef_cell": [
 				22,
 				14
-			]
+			],
+			"equipment_platforms": 6
 		},
 		{
 			"id": "centro_buceo",
@@ -172,7 +184,8 @@
 			"reef_cell": [
 				14,
 				22
-			]
+			],
+			"equipment_platforms": 6
 		},
 		{
 			"id": "hotel",
@@ -186,7 +199,8 @@
 			"reef_cell": [
 				6,
 				10
-			]
+			],
+			"equipment_platforms": 6
 		},
 		{
 			"id": "santuario",
@@ -198,7 +212,8 @@
 			"reef_cell": [
 				22,
 				18
-			]
+			],
+			"equipment_platforms": 6
 		}
 	]
 }

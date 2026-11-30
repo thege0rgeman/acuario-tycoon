@@ -17,6 +17,7 @@ const SECTIONS := [["light", "Luz"], ["water", "Calidad del agua"], ["electricit
 var _buttons: Dictionary = {}  # type_id -> Button
 var _locks: Dictionary = {}  # type_id -> Label
 var _rooms: VBoxContainer
+var _platforms_label: Label
 var _equip_box: VBoxContainer
 var _workshop: VBoxContainer
 var _sub_tabs: Array[Button] = []
@@ -49,6 +50,7 @@ func _ready() -> void:
 	show_sub_tab(0)
 	Events.money_changed.connect(func(_v: float) -> void: _refresh())
 	Events.room_opened.connect(func(_n: int) -> void: _refresh())
+	Events.equipment_changed.connect(_refresh)
 	Events.workshop_unlocked.connect(_refresh_tabs)
 	Events.game_loaded.connect(_refresh_tabs)
 	_refresh()
@@ -78,6 +80,8 @@ func _refresh_tabs() -> void:
 func _build_equipment() -> void:
 	var hint := UI.label("Los corales consumen Luz y Agua; focos y filtros consumen Electricidad. Si un recurso pasa de su capacidad, la producción baja.", &"DimLabel", UI.COLOR_DIM, true)
 	_equip_box.add_child(hint)
+	_platforms_label = UI.label("", &"", UI.COLOR_ACCENT, true)
+	_equip_box.add_child(_platforms_label)
 	var settings := DataLoader.equipment_settings()
 	for section: Array in SECTIONS:
 		_equip_box.add_child(UI.label(str(section[1]), &"TitleLabel", UI.COLOR_ACCENT))
@@ -129,5 +133,11 @@ func _refresh() -> void:
 	for type_id: String in _buttons:
 		var data: Dictionary = DataLoader.equipment_types()[type_id]
 		var unlocked := GameState.is_unlocked(data)
-		(_buttons[type_id] as Button).disabled = not unlocked or not GameState.can_afford(float(data["price"]))
-		(_locks[type_id] as Label).visible = not unlocked
+		var reason := GameState.equipment_lock_reason(type_id)
+		(_buttons[type_id] as Button).disabled = reason != ""
+		var lock: Label = _locks[type_id]
+		lock.visible = not unlocked or reason == "Sin plataformas libres"
+		lock.text = UI.room_lock_text(int(data.get("unlock_room", 1))) if not unlocked else "Sin plataformas libres: vende un equipo para poner uno mejor"
+	var full := GameState.platforms_used() >= GameState.equipment_platforms()
+	_platforms_label.text = "Plataformas de equipos: %d / %d%s" % [GameState.platforms_used(), GameState.equipment_platforms(), " · llenas: vende (50 %) y pon equipos de tier superior" if full else ""]
+	_platforms_label.add_theme_color_override("font_color", UI.COLOR_WARN if full else UI.COLOR_ACCENT)

@@ -21,7 +21,10 @@ static func fmt(v: float) -> String:
 		i += 1
 	var prefix := "-" if v < 0 else ""
 	if i == 0:
-		return prefix + str(int(x))
+		# Por debajo de 100 se muestra un decimal si hace falta (2.4 de Agua, 7.5 $).
+		if x < 100.0 and absf(x - roundf(x)) >= 0.05:
+			return prefix + ("%.1f" % x)
+		return prefix + str(int(round(x)))
 	return prefix + ("%.1f" % x) + suffixes[i]
 
 

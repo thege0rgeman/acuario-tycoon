@@ -5,6 +5,8 @@
 [ext_resource type="Script" path="res://scripts/ui/build_panel.gd" id="3_build"]
 [ext_resource type="Script" path="res://scripts/ui/visitors_panel.gd" id="4_visitors"]
 [ext_resource type="Script" path="res://scripts/ui/active_groups_bar.gd" id="5_groups"]
+[ext_resource type="Script" path="res://scripts/ui/facilities_panel.gd" id="6_facilities"]
+[ext_resource type="Script" path="res://scripts/ui/info_popup.gd" id="7_popup"]
 
 [node name="HUD" type="Control"]
 layout_mode = 3
@@ -35,13 +37,24 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 24
 
-[node name="MoneyLabel" type="Label" parent="TopBar/TopVBox/Row1"]
-unique_name_in_owner = true
+[node name="MoneyBox" type="VBoxContainer" parent="TopBar/TopVBox/Row1"]
 layout_mode = 2
 size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="MoneyLabel" type="Label" parent="TopBar/TopVBox/Row1/MoneyBox"]
+unique_name_in_owner = true
+layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.7843, 0.3412, 1)
 theme_override_font_sizes/font_size = 54
 text = "$ 0"
+
+[node name="NetLabel" type="Label" parent="TopBar/TopVBox/Row1/MoneyBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 32
+text = "+0/min"
 
 [node name="ScienceLabel" type="Label" parent="TopBar/TopVBox/Row1"]
 unique_name_in_owner = true
@@ -61,26 +74,19 @@ theme_override_font_sizes/font_size = 54
 text = "★ 0"
 horizontal_alignment = 2
 
-[node name="Row2" type="HBoxContainer" parent="TopBar/TopVBox"]
+[node name="InfraRow" type="HBoxContainer" parent="TopBar/TopVBox"]
+unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 24
+theme_override_constants/separation = 12
 
-[node name="AttractionLabel" type="Label" parent="TopBar/TopVBox/Row2"]
+[node name="AlertLabel" type="Label" parent="TopBar/TopVBox"]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 36
-text = "Atractivo 0 / 0 /s"
-
-[node name="NetLabel" type="Label" parent="TopBar/TopVBox/Row2"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
 theme_override_colors/font_color = Color(1, 0.4784, 0.4196, 1)
-theme_override_font_sizes/font_size = 36
-text = "+0/min"
-horizontal_alignment = 2
+theme_override_font_sizes/font_size = 32
+autowrap_mode = 3
 
 [node name="Toast" type="Label" parent="."]
 unique_name_in_owner = true
@@ -146,12 +152,24 @@ layout_mode = 2
 theme_type_variation = &"DimLabel"
 text = "Próximamente: mejoras del taller e investigación."
 
-[node name="FacilitiesPage" type="Label" parent="Panel/PanelVBox/Scroll/Pages"]
+[node name="FacilitiesPage" type="VBoxContainer" parent="Panel/PanelVBox/Scroll/Pages"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-theme_type_variation = &"DimLabel"
-text = "Próximamente: generadores, filtros y focos."
+script = ExtResource("6_facilities")
+
+[node name="InfoPopup" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchor_left = 0.04
+anchor_top = 0.4
+anchor_right = 0.96
+anchor_bottom = 0.4
+grow_horizontal = 2
+grow_vertical = 2
+theme_type_variation = &"Card"
+script = ExtResource("7_popup")
 
 [node name="Bottom" type="VBoxContainer" parent="."]
 unique_name_in_owner = true

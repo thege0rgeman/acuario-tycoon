@@ -1,0 +1,167 @@
+extends PanelContainer
+## Ventana con el estado de un coral o un equipo: salud, producción, consumo
+## y botones Mantenimiento / Mover / Cerrar. Se actualiza en cada tick.
+
+signal move_requested(equipment_index: int)
+
+const DataLoader = preload("res://scripts/core/data_loader.gd")
+const UI = preload("res://scripts/ui/ui_kit.gd")
+const RESOURCE_NAMES := {"light": "Luz", "water": "Agua", "electricity": "Electricidad"}
+
+var _kind: String = ""  # "coral" | "equipment" | ""
+var _reef: int = -1
+var _slot: int = -1
+var _index: int = -1
+
+var _title: Label
+var _health_label: Label
+var _health_bar: ProgressBar
+var _details: Label
+var _maintain: Button
+var _move: Button
+
+
+func _ready() -> void:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 18)
+	add_child(box)
+	_title = UI.label("", &"TitleLabel")
+	box.add_child(_title)
+	_health_label = UI.label("", &"")
+	box.add_child(_health_label)
+	_health_bar = ProgressBar.new()
+	_health_bar.show_percentage = false
+	_health_bar.custom_minimum_size = Vector2(0, 30)
+	_health_bar.max_value = 1.0
+	_health_bar.step = 0.0
+	box.add_child(_health_bar)
+	_details = UI.label("", &"DimLabel", UI.COLOR_DIM, true)
+	box.add_child(_details)
+
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 16)
+	_maintain = Button.new()
+	_maintain.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_maintain.custom_minimum_size = Vector2(0, 110)
+	_maintain.pressed.connect(_on_maintain)
+	_move = Button.new()
+	_move.text = "Mover"
+	_move.theme_type_variation = &"SecondaryButton"
+	_move.custom_minimum_size = Vector2(200, 110)
+	_move.pressed.connect(func() -> void:
+		var i := _index
+		close()
+		move_requested.emit(i))
+	var close_button := Button.new()
+	close_button.text = "Cerrar"
+	close_button.theme_type_variation = &"SecondaryButton"
+	close_button.custom_minimum_size = Vector2(200, 110)
+	close_button.pressed.connect(close)
+	buttons.add_child(_maintain)
+	buttons.add_child(_move)
+	buttons.add_child(close_button)
+	box.add_child(buttons)
+
+	Events.sim_tick.connect(func(_dt: float) -> void: _refresh())
+	Events.maintenance_done.connect(_refresh)
+	Events.equipment_changed.connect(_refresh)
+	visible = false
+
+
+func show_coral(reef_index: int, slot_index: int) -> void:
+	_kind = "coral"
+	_reef = reef_index
+	_slot = slot_index
+	visible = true
+	_refresh()
+
+
+func show_equipment(index: int) -> void:
+	_kind = "equipment"
+	_index = index
+	visible = true
+	_refresh()
+
+
+func close() -> void:
+	_kind = ""
+	visible = false
+
+
+func _on_maintain() -> void:
+	var ok := GameState.maintain_coral(_reef, _slot) if _kind == "coral" else GameState.maintain_equipment(_index)
+	if ok:
+		_refresh()
+
+
+func _refresh() -> void:
+	if not visible:
+		return
+	if _kind == "coral":
+		_refresh_coral()
+	elif _kind == "equipment":
+		_refresh_equipment()
+
+
+func _refresh_coral() -> void:
+	var slot := GameState.get_slot(_reef, _slot)
+	if slot.is_empty():
+		close()
+		return
+	var coral: Dictionary = DataLoader.corals()[slot["coral"]]
+	_title.text = str(coral["name"])
+	_move.visible = false
+	if not GameState.is_built(slot):
+		_set_health(1.0, "En construcción: faltan %s" % UI.fmt_time(float(slot["build_left"])))
+		_details.text = "Cuando termine dará %s Atractivo/s." % UI.fmt(float(coral["attraction_per_second"]))
+		_set_maintain(0.0, false)
+		return
+	var health := float(slot["health"])
+	_set_health(health, "Salud %d %%" % int(round(health * 100.0)))
+	var base := float(coral["attraction_per_second"])
+	var real := GameState.coral_attraction(slot)
+	_details.text = "Atractivo %s/s de %s (%d %%)\nConsume Luz %s · Agua %s\nMantenimiento %s/min" % [
+		UI.fmt(real), UI.fmt(base), int(round(real / base * 100.0)) if base > 0.0 else 0,
+		UI.fmt(float(coral.get("light", 0))), UI.fmt(float(coral.get("water", 0))),
+		UI.fmt(GameState.coral_upkeep_per_minute(str(slot["coral"]))),
+	]
+	_set_maintain(GameState.coral_maintenance_cost(_reef, _slot), health < 1.0)
+
+
+func _refresh_equipment() -> void:
+	if _index < 0 or _index >= GameState.equipment.size():
+		close()
+		return
+	var e: Dictionary = GameState.equipment[_index]
+	var data := GameState.equipment_data(_index)
+	_title.text = str(data["name"])
+	_move.visible = true
+	var health := float(e["health"])
+	_set_health(health, "Salud %d %%" % int(round(health * 100.0)))
+	var resource := str(data["resource"])
+	var output := GameState.health_output(health)
+	var text := "Aporta %s %s (rinde %d %%)" % [RESOURCE_NAMES.get(resource, resource), UI.fmt(float(data["capacity"]) * output), int(round(output * 100.0))]
+	var settings := DataLoader.equipment_settings()
+	if resource == "light":
+		text += "\nConsume %s de Electricidad por unidad de Luz usada" % UI.fmt(float(settings.get("electricity_per_light", 0)))
+	elif resource == "water":
+		text += "\nConsume %s de Electricidad por unidad de Agua usada" % UI.fmt(float(settings.get("electricity_per_water", 0)))
+	text += "\nMover es gratis."
+	_details.text = text
+	_set_maintain(GameState.equipment_maintenance_cost(_index), health < 1.0)
+
+
+func _set_health(health: float, text: String) -> void:
+	_health_label.text = text
+	_health_bar.value = health
+	var color := UI.COLOR_ACCENT if not GameState.needs_care(health) else UI.COLOR_WARN
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = color
+	fill.set_corner_radius_all(12)
+	_health_bar.add_theme_stylebox_override("fill", fill)
+	_health_label.add_theme_color_override("font_color", color)
+
+
+func _set_maintain(cost: float, needed: bool) -> void:
+	_maintain.text = "Mantenimiento $ %s" % UI.fmt(cost) if needed else "Sano"
+	_maintain.disabled = not needed or not GameState.can_afford(cost)

@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/sim_long.gd" id="1"]
+
+[node name="SimLong" type="Node"]
+script = ExtResource("1")

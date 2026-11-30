@@ -38,6 +38,13 @@ func _ready() -> void:
 	_test_guide()
 	_test_workshop()
 	_test_staff_payback()
+	_test_doc_tables()
+	_test_rooms()
+	_test_recycle_sell()
+	_test_offers()
+	_test_workshop_unlock()
+	_test_salary_stage()
+	_test_cache()
 	_test_save_load()
 	_test_format()
 
@@ -471,7 +478,7 @@ func _test_staff_oxygen() -> void:
 	check(absf(no_chamber - 60.0 / (6.0 * 60.0)) < 0.01, "sin Cámara recupera el oxígeno en 6 min")
 
 	_fresh()
-	GameState.place_equipment("camara_descompresion", Vector2i(10, 14))
+	GameState.place_equipment("camara_descompresion", Vector2i(14, 20))
 	_build_corals("blando", 1)
 	var b2 := _hire("buzo")
 	b2["oxygen"] = 0.2
@@ -506,29 +513,35 @@ func _test_guide() -> void:
 
 func _test_workshop() -> void:
 	_fresh()
-	check(is_equal_approx(GameState.upgrade_price("formacion"), 400.0), "rango 1 del taller cuesta 400")
+	check(GameState.stage() == 1, "al empezar la etapa es 1")
+	check(is_equal_approx(GameState.upgrade_price("formacion"), 400.0), "rango 1 del taller cuesta 400 en la etapa 1")
 	check(GameState.buy_upgrade("formacion"), "comprar una mejora")
 	check(GameState.workshop_rank("formacion") == 1, "la mejora sube de rango")
 	check(is_equal_approx(GameState.upgrade_price("formacion"), 720.0), "rango 2 cuesta 400 x 1,8")
 	var b := _hire("buzo")
-	check(is_equal_approx(StaffLogic.work_seconds(b), 8.0 * 0.9), "Formación: -10 % tiempo de trabajo")
+	check(is_equal_approx(StaffLogic.work_seconds(b), 8.0 * 0.95), "Formación: -5 % tiempo de trabajo por rango (D1)")
 	GameState.buy_upgrade("equipo_buceo")
-	check(is_equal_approx(StaffLogic.walk_speed(b), 2.0 * 1.1), "Equipo de buceo: +10 % velocidad al caminar")
+	check(is_equal_approx(StaffLogic.walk_speed(b), 2.0 * 1.05), "Equipo de buceo: +5 % velocidad al caminar")
 	GameState.buy_upgrade("kits")
 	GameState.place_coral(0, 0, "blando")
-	check(is_equal_approx(float(GameState.get_slot(0, 0)["build_left"]), 8.0 * 0.9), "Kits de despliegue: -10 % construcción")
+	check(is_equal_approx(float(GameState.get_slot(0, 0)["build_left"]), 8.0 * 0.95), "Kits de despliegue: -5 % construcción")
 	GameState.get_slot(0, 0)["build_left"] = 0.0
 	GameState.buy_upgrade("preventivo")
 	var h0 := float(GameState.get_slot(0, 0)["health"])
 	Economy.advance(60.0)
 	var lost := h0 - float(GameState.get_slot(0, 0)["health"])
-	check(absf(lost - 0.92 / 40.0) < 0.001, "Mantenimiento preventivo: -8 % degradación")
+	check(absf(lost - 0.96 / 40.0) < 0.001, "Mantenimiento preventivo: -4 % degradación")
 	check(is_equal_approx(StaffLogic.rest_per_second(b, true), 1.0 / 120.0), "Cámara sin mejorar: 2 min")
 	GameState.buy_upgrade("camara_mejorada")
-	check(is_equal_approx(StaffLogic.rest_per_second(b, true), 1.2 / 120.0), "Cámara mejorada: +20 % descanso")
+	check(is_equal_approx(StaffLogic.rest_per_second(b, true), 1.1 / 120.0), "Cámara mejorada: +10 % descanso")
 	for i in 10:
 		GameState.buy_upgrade("formacion")
-	check(GameState.workshop_rank("formacion") == 5 and GameState.upgrade_price("formacion") < 0.0, "máximo 5 rangos")
+	check(GameState.workshop_rank("formacion") == 2 and GameState.upgrade_price("formacion") < 0.0, "en la etapa 1 el máximo es rango 2 (2 por etapa)")
+	# En la etapa 2 se abren 2 rangos más y el precio sube x4,8
+	_open_rooms(2)
+	check(GameState.stage() == 2, "la sala 2 sube a la etapa 2")
+	check(GameState.upgrade_max_rank("formacion") == 4, "en la etapa 2 el máximo es rango 4")
+	check(is_equal_approx(GameState.upgrade_price("formacion"), 400.0 * pow(1.8, 2) * 4.8), "el precio escala con la etapa (x4,8)")
 
 
 ## Test permanente (ECONOMIA.md §14): contratar 1 buzo + 1 técnico se recupera en menos de 20 min.
@@ -539,10 +552,209 @@ func _test_staff_payback() -> void:
 	check(payback > 0 and payback < 20, "contratar 1 buzo + 1 técnico se recupera en menos de 20 min (%d min)" % payback)
 
 
+## Abre salas hasta `n` (con dinero de sobra y Atractivo forzado).
+func _open_rooms(n: int) -> void:
+	while GameState.rooms_open < n:
+		var room := GameState.room_data(GameState.next_room())
+		GameState.money = maxf(GameState.money, float(room["price"]) + 1_000_000.0)
+		# Atractivo suficiente: rellenamos el arrecife de la sala 1 con corales "virtuales" sanos
+		_force_attraction(float(room["min_attraction"]))
+		check(GameState.open_room(), "abrir la sala %d" % GameState.next_room())
+
+
+## Garantiza al menos `att` de Atractivo poniendo el mejor coral desbloqueado en todas las ranuras.
+func _force_attraction(att: float) -> void:
+	var best := "blando"
+	for id: String in DataLoader.corals():
+		var c: Dictionary = DataLoader.corals()[id]
+		if GameState.is_unlocked(c) and int(c["tier"]) > int(DataLoader.corals()[best]["tier"]):
+			best = id
+	for r in GameState.reefs.size():
+		for s in (GameState.reefs[r]["slots"] as Array).size():
+			GameState.reefs[r]["slots"][s] = {"coral": best, "build_left": 0.0, "build_total": 1.0, "health": 1.0}
+	# Equipo de sobra para que no haya penalización por exceso
+	GameState.equipment = []
+	for res: String in ["light", "water", "electricity"]:
+		GameState.equipment.append({"type": "foco_led" if res == "light" else ("filtro_basico" if res == "water" else "generador_pequeno"), "cell": Vector2i(0, 0), "health": 1.0})
+	var need := GameState.resource_used("electricity") + GameState.resource_used("light") + GameState.resource_used("water")
+	for i in int(ceil(need / 11.0)) + 1:
+		for t: String in ["foco_led", "filtro_basico", "generador_pequeno"]:
+			GameState.equipment.append({"type": t, "cell": Vector2i(1 + i % 5, 1 + i / 5), "health": 1.0})
+	if GameState.attraction_capacity() < att:
+		push_warning("_force_attraction: no llega a %s" % att)
+
+
+## Las tablas §3-6 de ECONOMIA.md están en data/.
+func _test_doc_tables() -> void:
+	var corals_doc := {"cerebro": [3, 80, 43000, 120, 64, 51, 4], "gorgonia": [4, 450, 610000, 300, 315, 252, 6],
+		"fuego": [5, 2800, 9200000, 600, 1680, 1340, 9], "luminiscente": [6, 18000, 140000000, 1200, 9000, 7200, 12]}
+	for id: String in corals_doc:
+		var c := _coral(id)
+		var v: Array = corals_doc[id]
+		check(int(c["tier"]) == v[0] and float(c["attraction_per_second"]) == v[1] and float(c["price"]) == v[2] \
+			and float(c["build_seconds"]) == v[3] and float(c["light"]) == v[4] and float(c["water"]) == v[5] and int(c["unlock_room"]) == v[6], "coral %s según §3" % id)
+	var decays := [40, 50, 65, 80, 100, 120]
+	for id: String in DataLoader.corals():
+		var c: Dictionary = DataLoader.corals()[id]
+		check(float(c["decay_minutes"]) == decays[int(c["tier"]) - 1], "degradación de %s según §3" % id)
+	var eq_doc := {"proyector_solar": [320, 30000], "biofiltro": [260, 27000], "central_diesel": [240, 19000],
+		"matriz_luminica": [1600, 430000], "depuradora_uv": [1300, 390000], "turbina_mareomotriz": [1200, 270000],
+		"sol_artificial": [8400, 6400000], "planta_osmosis": [6700, 5600000], "planta_geotermica": [6200, 4000000],
+		"aurora_abisal": [45000, 98000000], "pradera_posidonia": [36000, 86000000], "reactor_fusion": [33000, 61000000]}
+	for id: String in eq_doc:
+		var e: Dictionary = DataLoader.equipment_types()[id]
+		check(float(e["capacity"]) == eq_doc[id][0] and float(e["price"]) == eq_doc[id][1], "equipo %s según §4" % id)
+	var rooms_doc := [[0, 0], [880, 4.5], [13000, 45], [28000, 140], [170000, 480], [380000, 1200], [2400000, 4000],
+		[5400000, 9400], [12000000, 11000], [37000000, 38000], [81000000, 84000], [180000000, 92000],
+		[560000000, 320000], [1200000000, 700000], [2700000000, 760000]]
+	check(GameState.room_count() == 15, "15 salas")
+	for i in rooms_doc.size():
+		var room := GameState.room_data(i + 1)
+		check(float(room["price"]) == rooms_doc[i][0] and float(room["min_attraction"]) == rooms_doc[i][1], "sala %d según §5" % (i + 1))
+	var pay_doc := {"escolares": 180, "familias": 540, "cruceristas": 2640, "buceadores": 11900, "fotografos": 57600,
+		"cientificos": 216000, "influencers": 780000, "vip": 2800000, "boda": 13400000, "congreso": 50000000,
+		"documental": 216000000, "expedicion": 540000000}
+	check(DataLoader.visitor_groups().size() == 12, "12 grupos")
+	for id: String in pay_doc:
+		var pay := GameState.base_group_payment(id)
+		check(absf(pay - float(pay_doc[id])) / float(pay_doc[id]) < 0.02, "pago de %s ≈ %s (§6; calculado %.0f)" % [id, pay_doc[id], pay])
+
+
+func _test_rooms() -> void:
+	_fresh()
+	check(GameState.rooms_open == 1 and GameState.reefs.size() == 1, "se empieza con la sala 1 y su arrecife")
+	check(GameState.next_room() == 2, "la siguiente es la sala 2")
+	check(not GameState.place_coral(0, 0, "cuerno_ciervo"), "el cuerno de ciervo está bloqueado hasta la sala 2")
+	check(not GameState.place_equipment("panel_luz", Vector2i(0, 0)), "los equipos T2 están bloqueados hasta la sala 2")
+	check(GameState.room_lock_reason() == "Falta Atractivo", "sin Atractivo no se abre la sala 2")
+	_build_corals("blando", 2)
+	GameState.money = 879.0
+	check(GameState.room_lock_reason() == "Falta dinero", "sin dinero no se abre")
+	check(is_equal_approx(GameState.next_room_progress(), 879.0 / 880.0), "progreso = el menor de dinero y Atractivo")
+	GameState.money = 1000.0
+	var stages := []
+	Events.stage_changed.connect(func(o: int, n: int) -> void: stages.append([o, n]), CONNECT_ONE_SHOT)
+	check(GameState.open_room(), "abrir la sala 2")
+	check(is_equal_approx(GameState.money, 120.0), "abrir cobra el precio")
+	check(GameState.reefs.size() == 2 and (GameState.reefs[1]["slots"] as Array).size() == 4, "la sala 2 trae un arrecife de 4 ranuras")
+	check(stages == [[1, 2]], "abrir la sala 2 sube a la etapa 2 (aviso de sueldos)")
+	check(GameState.is_unlocked(_coral("cuerno_ciervo")), "la sala 2 desbloquea el cuerno de ciervo")
+	var room3_cell: Array = GameState.room_data(3)["reef_cell"]
+	check(not GameState.is_cell_free(Vector2i(int(room3_cell[0]), int(room3_cell[1]))), "las casillas de salas futuras están reservadas")
+
+	check(GameState.group_slots() == 1, "1 ranura de grupo al empezar")
+	_open_rooms(3)
+	check(GameState.group_slots() == 2, "la sala 3 da +1 ranura de grupo")
+	_open_rooms(5)
+	var cap_before := GameState.resource_capacity("water") / 1.1
+	check(is_equal_approx(GameState.room_effect("water_capacity"), 0.10), "la sala 5 da +10 % de Agua")
+	_open_rooms(15)
+	check(GameState.group_slots() == 4, "salas 3, 7 y 11: 4 ranuras de grupo")
+	check(GameState.stage() == 6, "con todas las salas la etapa es 6")
+	check(GameState.next_room() == -1 and GameState.room_lock_reason() != "", "no hay más salas")
+	check(is_equal_approx(GameState.room_effect("ticket"), 0.15) and is_equal_approx(GameState.room_effect("group_payment"), 0.10), "bonus de taquilla y pago de grupos")
+	check(GameState.reefs.size() == 15, "15 arrecifes")
+
+
+func _test_recycle_sell() -> void:
+	_fresh()
+	_build_corals("blando", 1)
+	var m0 := GameState.money
+	check(GameState.recycle_coral(0, 0), "reciclar un coral")
+	check(is_equal_approx(GameState.money, m0 + 220.0 * 0.25), "reciclar devuelve el 25 %")
+	check(GameState.get_slot(0, 0).is_empty(), "reciclar libera la ranura")
+	var m1 := GameState.money
+	var n := GameState.equipment.size()
+	var b := _hire("tecnico")
+	GameState.equipment[2]["health"] = 0.5
+	Economy.advance(0.25)
+	check(not (b["queue"] as Array).is_empty(), "el técnico tiene una tarea")
+	var m2 := GameState.money
+	check(GameState.sell_equipment(0), "vender un equipo")
+	check(is_equal_approx(GameState.money, m2 + 150.0 * 0.5), "vender devuelve el 50 %")
+	check(GameState.equipment.size() == n - 1, "el equipo desaparece")
+	check((b["queue"] as Array).is_empty(), "los empleados sueltan las tareas de equipos al vender")
+	Economy.advance(30.0)
+	check(float(GameState.equipment[1]["health"]) > 0.95, "y vuelven a pedir la tarea correcta")
+
+
+func _test_offers() -> void:
+	_fresh()
+	check(GameState.offers.size() == 4, "hay 4 ofertas")
+	var all_ok := true
+	for id in GameState.offers:
+		all_ok = all_ok and id in GameState.unlocked_groups()
+	check(all_ok, "las ofertas son de grupos desbloqueados")
+	check(GameState.unlocked_groups() == ["escolares"], "al empezar solo están los Escolares")
+	GameState.popularity = 30.0
+	check(GameState.unlocked_groups().size() == 4, "con 30 ★ se desbloquean 4 grupos")
+	_build_corals("blando", 4)
+	GameState.offers = ["escolares", "familias", "familias", "familias"]
+	check(GameState.accept_offer(0), "aceptar una oferta")
+	check(GameState.offers.size() == 4 and GameState.active_groups.size() == 1, "la oferta aceptada se repone al momento")
+	# Si ninguna oferta cabe, la siguiente que se genera sí cabe; y no se repiten si hay variedad.
+	GameState.active_groups = []
+	GameState.offers = ["familias", "familias", "familias"]
+	GameState.reefs[0]["slots"][2] = {}
+	GameState.reefs[0]["slots"][3] = {}
+	GameState.refill_offers()
+	check(GameState.offers[3] == "escolares", "si ninguna oferta cabe, se añade una que quepa")
+	GameState.offers = []
+	GameState.refill_offers()
+	var distinct := {}
+	for id in GameState.offers:
+		distinct[id] = true
+	check(distinct.size() == 4, "con 4 grupos desbloqueados las 4 ofertas son distintas")
+	check(GameState.renew_offers(), "renovar es gratis")
+	check(not GameState.renew_offers(), "después hay que esperar")
+	Economy.advance(119.0)
+	check(not GameState.renew_offers(), "a los 119 s aún no se puede")
+	Economy.advance(1.5)
+	check(GameState.renew_offers(), "a los 2 min se puede renovar otra vez")
+
+
+func _test_workshop_unlock() -> void:
+	_fresh()
+	check(not GameState.workshop_unlocked, "el Taller está oculto al empezar")
+	_build_corals("blando", 3)
+	check(not GameState.workshop_unlocked, "con 3 corales sigue oculto")
+	GameState.place_coral(0, 3, "blando")
+	Economy.advance(0.25)
+	check(GameState.workshop_unlocked, "con 4 corales aparece el Taller")
+	_fresh()
+	_build_corals("blando", 1)
+	GameState.get_slot(0, 0)["health"] = 0.45
+	Economy.advance(0.25)
+	check(GameState.workshop_unlocked, "con la primera alerta de cuidados aparece el Taller")
+
+
+func _test_salary_stage() -> void:
+	_fresh()
+	var b := _hire("buzo")
+	check(is_equal_approx(StaffLogic.employee_salary(b), 25.0), "etapa 1: 25 $/min")
+	_open_rooms(2)
+	check(is_equal_approx(StaffLogic.employee_salary(b), 120.0), "etapa 2: el mismo empleado cobra 120 $/min (§7)")
+	check(is_equal_approx(GameState.salaries_per_minute(), 120.0), "los gastos usan el sueldo de la etapa")
+	check(is_equal_approx(StaffLogic.hire_cost(StaffLogic.make_candidate("buzo", 1, "")), 3600.0), "contratar = 30 x sueldo actual")
+
+
+func _test_cache() -> void:
+	_fresh()
+	_build_corals("blando", 2)
+	var plain := GameState.attraction_capacity()
+	GameState.begin_cache()
+	var cached := GameState.attraction_capacity()
+	GameState.get_slot(0, 0)["health"] = 0.1
+	var stale := GameState.attraction_capacity()
+	GameState.end_cache()
+	check(plain == cached and stale == cached, "dentro de un tick la caché devuelve el mismo valor")
+	check(GameState.attraction_capacity() < plain, "fuera de un tick no hay caché")
+
+
 func _test_save_load() -> void:
 	_fresh()
 	GameState.add_science(5)
-	GameState.place_coral(0, 2, "cuerno_ciervo")
+	GameState.place_coral(0, 2, "blando")
 	_build_corals("blando", 2)
 	check(GameState.start_group("escolares"), "grupo aceptado antes de guardar")
 	StaffLogic.hire(StaffLogic.make_candidate("buzo", 2, "manitas"))
@@ -551,11 +763,14 @@ func _test_save_load() -> void:
 	GameState.reset()
 	check(SaveSystem.load_game(), "load_game lee")
 	check(is_equal_approx(GameState.science, 5.0), "la ciencia se restaura")
-	check(GameState.get_slot(0, 2).get("coral", "") == "cuerno_ciervo", "los corales se restauran")
+	check(GameState.get_slot(0, 2).get("coral", "") == "blando", "los corales se restauran")
 	check(GameState.active_groups.size() == 1, "los grupos activos se restauran")
 	check(GameState.equipment.size() == 3, "los equipos se restauran")
 	check(GameState.staff.size() == 1 and int(GameState.staff[0]["rank"]) == 2 and GameState.staff[0]["trait"] == "manitas", "los empleados se restauran")
 	check(GameState.workshop_rank("formacion") == 1, "las mejoras del taller se restauran")
+	var v4 := SaveSystem.migrate({"version": 4, "state": {"reefs": [{"type": "arrecife_basico", "cell": [9, 9], "slots": []}], "equipment": [{"type": "foco_led", "cell": [12, 9]}], "staff": [{"role": "buzo", "pos": [10, 12]}]}})
+	var st: Dictionary = v4["state"]
+	check(st["reefs"][0]["cell"] == [14, 14] and st["equipment"][0]["cell"] == [17, 14] and st["staff"][0]["pos"] == [15.0, 17.0], "migración v4 -> v5: todo se desplaza +5 casillas")
 
 	var migrated := SaveSystem.migrate({"version": 1, "state": {"money": 50}})
 	check(int(migrated["version"]) == SaveSystem.SAVE_VERSION, "migrate sube la versión")

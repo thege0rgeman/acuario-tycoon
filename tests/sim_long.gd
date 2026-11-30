@@ -6,7 +6,8 @@ extends Node
 const Bot = preload("res://tests/bot_player.gd")
 const MAX_HOURS := 80
 const TICK := 1.0
-## Objetivos de ECONOMIA.md §1 (buen jugador), en minutos.
+## Referencia: objetivos ANTERIORES de ECONOMIA.md §1 (buen jugador, horas activas), en minutos.
+## Los objetivos actuales son de calendario: ver tests/sim_calendar.tscn.
 const TARGETS := {2: 15, 5: 150, 10: 810, 15: 2340}
 
 

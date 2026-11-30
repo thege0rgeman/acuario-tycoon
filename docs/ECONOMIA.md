@@ -4,19 +4,29 @@ Este documento define TODOS los números del juego y de dónde salen. Los valore
 Las cifras están calibradas con la simulación `tools/sim_economia.py` (jugador simulado que compra corales,
 acepta grupos y ahorra para salas). Si se cambia una constante, volver a ejecutar la simulación.
 
-## 1. Objetivo de ritmo
+## 1. Objetivo de ritmo (calendario)
 
-| Momento | Juego activo (buen jugador) | Juego activo (casual) |
-|---|---|---|
-| Sala 2 | 15 min | 20 min |
-| Sala 5 | 2,5 h | 4 h |
-| Sala 10 | 13,5 h | 22 h |
-| Sala 15 (final) | ~39 h | ~64 h |
+El juego debe durar **unos 3 meses de calendario**: fácil al principio y cada vez más lento. Se mide en días reales con un
+"jugador realista" (`tests/sim_calendar.tscn`): **4 sesiones al día de 10 min activos** (8, 14, 19 y 23 h) y, entre sesiones,
+solo progreso offline con el límite de 30 min (taquilla + grupos ya activos). La noche es el hueco más largo.
 
-- La espera entre salas crece de forma suave: ~15 min al principio → 1 h → 3-5 h → 7-10 h al final.
+| Momento | Objetivo de calendario |
+|---|---|
+| Sala 2 | primera sesión (~15 min) |
+| Sala 5 | día 1 |
+| Sala 8 | día 4-5 |
+| Sala 10 | día 12-14 |
+| Sala 12 | día 21-28 |
+| Sala 15 (final) | día 49-56 (semana 7-8) |
+
+- **Ninguna espera entre dos salas puede superar los 5 días reales.** Los "muros" al cambiar de tier están bien si no pasan de ese límite.
+- Después de la sala 15, el prestigio (§16) alarga el juego hasta los 3 meses y más.
 - Siempre hay algo que comprar entre sala y sala (corales, equipos, mejoras), así que se nota el progreso.
-- La investigación y los empleados (Fases 3-4) añaden ~+40-60 % de ingresos al final → recortan el total ~25 %.
+- La investigación (Fase 4b) añadirá ingresos; habrá que volver a medir.
 - Los anuncios con recompensa acortan ~15-20 %; un jugador que paga ~10 € acorta ~30 %. Nadie se salta salas enteras gratis.
+
+Referencia anterior (sustituida, en horas de juego activo de un buen jugador): sala 2 15 min · sala 5 2,5 h · sala 10 13,5 h ·
+sala 15 39 h. Se sigue midiendo con `tests/sim_long.tscn` como dato orientativo.
 
 ## 2. Constantes globales (`data/economy.json`)
 
@@ -269,3 +279,18 @@ Criterio de rentabilidad (escenario d): se parte del minuto 30 del escenario (c)
 | Taller | oculto hasta tener 4 corales o la primera alerta de cuidados; entonces aviso "¡Nuevo: Taller!" |
 | Mejoras de sala (4 niveles, §5) e investigación | Fase 4b |
 | Progreso offline +20 % (sala 14) | se guarda el bonus; se aplica en la Fase 6 |
+
+## 16. Fase futura: prestigio ("nueva expedición")
+
+Objetivo: que el juego dure 3 meses y más después de abrir las 15 salas. (Diseño pendiente de detallar; no implementado.)
+
+- **Nueva expedición:** al terminar las 15 salas, el jugador puede empezar de cero en otro océano (**ártico**, **tropical**, **abisal**…),
+  cada uno con su aspecto, especies de peces propias y algún matiz de reglas (p. ej. en el ártico la Luz cuesta más; en el abisal,
+  la bioluminiscencia da Atractivo extra).
+- **Bonus permanentes:** cada expedición terminada da bonus que se conservan (más ingresos, empleados más rápidos, salas más baratas…),
+  para que cada vuelta sea más rápida que la anterior pero siga teniendo retos.
+- **Objetivos diarios:** pequeñas metas cada día (p. ej. "atiende 5 grupos de Familias", "mantén la salud media por encima del 80 %")
+  con recompensas modestas; dan un motivo para entrar cada día.
+- **Peces raros:** especies poco frecuentes para la enciclopedia, que aparecen según los corales, la sala y el océano.
+- **Eventos temporales:** temporadas con grupos especiales, decoración y premios (p. ej. migración de ballenas, festival de corales).
+- Monetización igual que el resto: todo alcanzable jugando; pagar o ver anuncios solo acelera.

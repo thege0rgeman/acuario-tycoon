@@ -24,6 +24,11 @@ func _ready() -> void:
 	_test_slow_groups()
 	_test_expenses()
 	_test_ticket_income()
+	_test_doc_one_coral()
+	_test_resources()
+	_test_overload()
+	_test_health()
+	_test_equipment_placement()
 	_test_save_load()
 	_test_format()
 
@@ -150,7 +155,7 @@ func _test_slow_groups() -> void:
 	# Quitamos corales "a mano" para simular que falta Atractivo a mitad de visita.
 	for i in 4:
 		GameState.reefs[0]["slots"][i] = {}
-	GameState.reefs[0]["slots"][0] = {"coral": "blando", "build_left": 0.0}
+	GameState.reefs[0]["slots"][0] = {"coral": "blando", "build_left": 0.0, "health": 1.0}
 	var factor := GameState.group_speed_factor()
 	check(factor > 0.0 and factor < 1.0, "con poco Atractivo la visita va más lenta (factor %.2f)" % factor)
 	var before := float(GameState.active_groups[0]["elapsed"])
@@ -168,7 +173,9 @@ func _test_expenses() -> void:
 	check(GameState.expenses_per_minute() == 0.0 and GameState.ticket_income_per_minute() == 0.0, "un coral en construcción ni cobra ni paga")
 	Economy.advance(float(_coral("blando")["build_seconds"]) + 0.5)
 	var att := GameState.attraction_capacity()
-	check(is_equal_approx(GameState.expenses_per_minute(), att * 30.0 * 0.12), "mantenimiento = Atractivo x R x coral_upkeep_ratio")
+	var bill := GameState.resource_bill_per_minute()
+	check(bill > 0.0, "un coral construido genera factura de recursos")
+	check(is_equal_approx(GameState.expenses_per_minute(), att * 30.0 * 0.12 + bill), "gastos = Atractivo x R x coral_upkeep_ratio + factura")
 
 	# Suelo: con un grupo reservando todo el Atractivo el flujo continuo es negativo.
 	_fresh()
@@ -205,6 +212,110 @@ func _test_ticket_income() -> void:
 	check(is_equal_approx(GameState.net_per_minute(), GameState.cashflow_per_minute() + group_rate), "el balance del HUD incluye el ritmo de pago de los grupos")
 
 
+## docs/ECONOMIA.md §2: "con 1 coral blando y sin grupos el balance ya es positivo (+13 $/min)".
+func _test_doc_one_coral() -> void:
+	_fresh()
+	_build_corals("blando", 1)
+	check(is_equal_approx(GameState.resource_used("light"), 3.0), "1 coral blando usa 3 de Luz")
+	check(is_equal_approx(GameState.resource_used("water"), 2.4), "1 coral blando usa 2,4 de Agua")
+	check(is_equal_approx(GameState.resource_used("electricity"), 3.0 * 0.5 + 2.4 * 0.3), "Electricidad = 0,5 x Luz + 0,3 x Agua")
+	var net := GameState.net_per_minute()
+	check(absf(net - 13.0) < 0.5, "1 coral blando sin grupos = +13 $/min como en el documento (%.2f)" % net)
+
+
+func _test_resources() -> void:
+	_fresh()
+	check(GameState.equipment.size() == 3, "la partida empieza con 3 equipos")
+	check(is_equal_approx(GameState.resource_capacity("light"), 15.0), "capacidad inicial de Luz = Foco LED")
+	check(is_equal_approx(GameState.resource_capacity("water"), 12.0), "capacidad inicial de Agua = Filtro basico")
+	check(is_equal_approx(GameState.resource_capacity("electricity"), 11.0), "capacidad inicial de Electricidad = Generador")
+	check(GameState.resource_used("light") == 0.0, "sin corales no se consume Luz")
+	_build_corals("blando", 4)
+	for res in GameState.RESOURCES:
+		check(GameState.resource_ratio(res) <= 1.0, "4 corales blandos caben en el equipo inicial (%s)" % res)
+	check(is_equal_approx(GameState.production_multiplier(), 1.0), "sin exceso no hay penalizacion")
+
+
+func _test_overload() -> void:
+	_fresh()
+	_build_corals("blando", 1)  # usa 3 de Luz
+	# Con la salud del foco controlamos su capacidad: 15 x salida(salud), salida = salud / 0,5.
+	GameState.equipment[0]["health"] = 0.1  # capacidad 3 -> 100 %
+	check(is_equal_approx(GameState.resource_capacity("light"), 3.0), "con poca salud el equipo da menos capacidad")
+	check(is_equal_approx(GameState.overload_multiplier("light"), 1.0), "al 100 % no hay penalizacion")
+	GameState.equipment[0]["health"] = 0.1 / 1.1
+	check(absf(GameState.overload_multiplier("light") - 0.9) < 0.001, "al 110 % la produccion cae un 10 %")
+	GameState.equipment[0]["health"] = 0.1 / 1.5
+	check(absf(GameState.overload_multiplier("light") - 0.5) < 0.001, "al 150 % la produccion cae un 50 %")
+	check(absf(GameState.attraction_capacity() - 3.0 * 0.5) < 0.01, "el exceso de Luz baja el Atractivo de los corales")
+	GameState.equipment[0]["health"] = 0.1 / 3.0
+	var m3 := GameState.overload_multiplier("light")
+	check(m3 > 0.0 and m3 < 0.5, "al 300 %% sigue bajando pero no se para (x%.2f)" % m3)
+	GameState.equipment[0]["health"] = 0.0
+	check(GameState.overload_multiplier("light") > 0.0, "sin capacidad nunca se para del todo")
+	# Sin Electricidad, focos y filtros rinden menos.
+	GameState.equipment[0]["health"] = 1.0
+	GameState.equipment[2]["health"] = 0.0
+	check(GameState.resource_capacity("light") < 15.0, "sin Electricidad los focos rinden menos")
+
+
+func _test_health() -> void:
+	_fresh()
+	_build_corals("blando", 1)
+	var decay := float(_coral("blando")["decay_minutes"])
+	var base := float(_coral("blando")["attraction_per_second"])
+	var slot := GameState.get_slot(0, 0)
+	slot["health"] = 1.0
+	Economy.advance(decay * 60.0 * 0.4)
+	check(absf(float(slot["health"]) - 0.6) < 0.01, "la salud baja con el tiempo (%.2f)" % float(slot["health"]))
+	check(is_equal_approx(GameState.coral_attraction(slot), base), "por encima del 50 % el coral rinde al 100 %")
+	check(int(GameState.care_needed()["corals"]) == 0, "aun no necesita cuidados")
+	Economy.advance(decay * 60.0 * 0.35)
+	check(absf(float(slot["health"]) - 0.25) < 0.01, "salud al 25 %")
+	check(absf(GameState.coral_attraction(slot) - base * 0.5) < 0.05, "al 25 % de salud rinde la mitad")
+	check(int(GameState.care_needed()["corals"]) == 1, "el coral aparece en las alertas de cuidados")
+	Economy.advance(decay * 60.0)
+	check(float(slot["health"]) == 0.0, "la salud no baja de 0")
+
+	var cost := GameState.coral_maintenance_cost(0, 0)
+	check(is_equal_approx(cost, float(_coral("blando")["price"]) * 0.05), "mantenimiento = 5 % del precio")
+	var m0 := GameState.money
+	check(GameState.maintain_coral(0, 0), "se puede hacer mantenimiento")
+	check(is_equal_approx(GameState.money, m0 - cost), "el mantenimiento cobra")
+	check(float(slot["health"]) == 1.0, "el mantenimiento devuelve la salud al 100 %")
+	check(not GameState.maintain_coral(0, 0), "no se cobra mantenimiento a un coral sano")
+
+	for e: Dictionary in GameState.equipment:
+		e["health"] = 1.0
+	var e_decay := float(DataLoader.equipment_types()["foco_led"]["decay_minutes"])
+	Economy.advance(e_decay * 60.0 * 0.5 + 1.0)
+	check(float(GameState.equipment[0]["health"]) < 0.5, "los equipos tambien se degradan")
+	check(int(GameState.care_needed()["equipment"]) >= 1, "el equipo aparece en las alertas")
+	check(GameState.maintain_equipment(0) and float(GameState.equipment[0]["health"]) == 1.0, "mantenimiento de equipo")
+
+
+func _test_equipment_placement() -> void:
+	_fresh()
+	var reef_cell: Vector2i = GameState.reefs[0]["cell"]
+	var used_cell: Vector2i = GameState.equipment[0]["cell"]
+	check(not GameState.is_cell_free(reef_cell), "no se coloca encima del arrecife")
+	check(not GameState.is_cell_free(used_cell), "no se coloca encima de otro equipo")
+	check(not GameState.is_cell_free(Vector2i(-1, 0)), "no se coloca fuera de la cuadricula")
+	var m0 := GameState.money
+	var price := float(DataLoader.equipment_types()["foco_led"]["price"])
+	check(GameState.place_equipment("foco_led", Vector2i(0, 0)), "colocar un foco en casilla libre")
+	check(is_equal_approx(GameState.money, m0 - price), "colocar un equipo cobra su precio")
+	check(is_equal_approx(GameState.resource_capacity("light"), 30.0), "el foco nuevo suma capacidad")
+	var m1 := GameState.money
+	var idx := GameState.equipment.size() - 1
+	check(GameState.move_equipment(idx, Vector2i(1, 0)), "mover un equipo")
+	check(GameState.money == m1, "mover es gratis")
+	check(not GameState.move_equipment(idx, used_cell), "no se mueve a una casilla ocupada")
+	check(GameState.move_equipment(idx, Vector2i(1, 0)), "se puede mover a su propia casilla")
+	_fresh(0.0)
+	check(not GameState.place_equipment("foco_led", Vector2i(0, 0)), "sin dinero no se coloca")
+
+
 func _test_save_load() -> void:
 	_fresh()
 	GameState.add_science(5)
@@ -217,11 +328,16 @@ func _test_save_load() -> void:
 	check(is_equal_approx(GameState.science, 5.0), "la ciencia se restaura")
 	check(GameState.get_slot(0, 2).get("coral", "") == "cuerno_ciervo", "los corales se restauran")
 	check(GameState.active_groups.size() == 1, "los grupos activos se restauran")
+	check(GameState.equipment.size() == 3, "los equipos se restauran")
 
 	var migrated := SaveSystem.migrate({"version": 1, "state": {"money": 50}})
 	check(int(migrated["version"]) == SaveSystem.SAVE_VERSION, "migrate sube la versión")
 	GameState.from_dict(migrated["state"])
 	check(GameState.reefs.size() >= 1, "un guardado v1 conserva el arrecife inicial")
+	GameState.equipment = []
+	GameState.from_dict({"money": 10, "reefs": [{"type": "arrecife_basico", "cell": [9, 9], "slots": [{"coral": "blando", "build_left": 0}]}]})
+	check(GameState.equipment.size() == 3, "un guardado v2 recibe los equipos iniciales")
+	check(float(GameState.get_slot(0, 0)["health"]) == 1.0, "un guardado v2 pone salud 100 % a sus corales")
 	SaveSystem.delete_save()
 	GameState.reset()
 

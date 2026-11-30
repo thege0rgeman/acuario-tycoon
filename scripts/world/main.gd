@@ -10,6 +10,7 @@ enum Mode { NONE, PLACE_CORAL, PLACE_EQUIPMENT, MOVE_EQUIPMENT }
 @onready var sand_grid: Node3D = $SandGrid
 @onready var reef_view: Node3D = $ReefView
 @onready var equipment_view: Node3D = $EquipmentView
+@onready var staff_view: Node3D = $StaffView
 @onready var camera: Camera3D = $IsoCamera
 @onready var hud: Control = $UI/HUD
 
@@ -23,6 +24,7 @@ func _ready() -> void:
 	sand_grid.build(cfg.get("world", {}))
 	reef_view.setup(sand_grid)
 	equipment_view.setup(sand_grid)
+	staff_view.setup(sand_grid)
 	var half: Vector2 = sand_grid.world_size() / 2.0
 	camera.setup(cfg.get("camera", {}), Rect2(-half, half * 2.0))
 	_center_camera_on_first_reef()
@@ -114,6 +116,10 @@ func _tap_move_equipment(screen_pos: Vector2) -> void:
 
 
 func _tap_inspect(screen_pos: Vector2) -> void:
+	var worker: int = staff_view.pick(camera, screen_pos)
+	if worker >= 0:
+		hud.show_employee_info(worker)
+		return
 	var eq: int = equipment_view.pick(camera, screen_pos)
 	if eq >= 0:
 		hud.show_equipment_info(eq)

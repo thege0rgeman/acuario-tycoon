@@ -6,6 +6,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="4_hud"]
 [ext_resource type="Script" path="res://scripts/world/reef_view.gd" id="5_reef"]
 [ext_resource type="Script" path="res://scripts/world/equipment_view.gd" id="6_equip"]
+[ext_resource type="Script" path="res://scripts/world/staff_view.gd" id="7_staff"]
 
 [sub_resource type="Environment" id="Environment_sea"]
 background_mode = 1
@@ -38,6 +39,9 @@ script = ExtResource("5_reef")
 
 [node name="EquipmentView" type="Node3D" parent="."]
 script = ExtResource("6_equip")
+
+[node name="StaffView" type="Node3D" parent="."]
+script = ExtResource("7_staff")
 
 [node name="IsoCamera" type="Camera3D" parent="."]
 projection = 1

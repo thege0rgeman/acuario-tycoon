@@ -22,6 +22,7 @@ func _ready() -> void:
 	_test_groups()
 	_test_slow_groups()
 	_test_expenses()
+	_test_ticket_income()
 	_test_save_load()
 	_test_format()
 
@@ -108,11 +109,11 @@ func _test_groups() -> void:
 	var m0 := GameState.money
 	var pc0 := GameState.science
 	var pop0 := GameState.popularity
-	var per_min := GameState.expenses_per_minute()
+	var net := GameState.net_per_minute()
 	var ticks := Economy.advance(float(g["duration_seconds"]) + 0.5)
-	var spent := per_min / 60.0 * ticks * Economy.tick_interval
+	var flow := net / 60.0 * ticks * Economy.tick_interval
 	check(GameState.active_groups.is_empty(), "el grupo termina tras su duración")
-	check(is_equal_approx(GameState.money, m0 + float(g["payment"]) - spent), "el grupo paga al terminar")
+	check(is_equal_approx(GameState.money, m0 + float(g["payment"]) + flow), "el grupo paga al terminar")
 	check(is_equal_approx(GameState.science, pc0 + float(g["science"])), "el grupo da PC")
 	check(is_equal_approx(GameState.popularity, pop0 + float(g["popularity"])), "el grupo da popularidad")
 
@@ -143,12 +144,31 @@ func _test_expenses() -> void:
 	var per_min := GameState.expenses_per_minute()
 	check(per_min > 0.0, "hay gastos base")
 	Economy.advance(60.0)
-	check(is_equal_approx(GameState.money, 1000.0 - per_min), "en 1 minuto se cobran los gastos/min")
+	check(is_equal_approx(GameState.money, 1000.0 - per_min), "sin corales, en 1 minuto se cobran los gastos/min")
 	GameState.place_coral(0, 0, "blando")
 	check(GameState.expenses_per_minute() > per_min, "cada coral suma mantenimiento")
+	check(GameState.ticket_income_per_minute() == 0.0, "un coral en construcción no da taquilla")
+
 	_fresh(0.0)
 	Economy.advance(30.0)
-	check(GameState.money < 0.0, "el dinero puede quedar en negativo")
+	check(GameState.money == 0.0, "los gastos no bajan el dinero de 0")
+	GameState.from_dict({"money": -50.0})
+	check(GameState.money == 0.0, "un guardado con dinero negativo se carga como 0")
+
+
+func _test_ticket_income() -> void:
+	_fresh()
+	var blando := _coral("blando")
+	check(float(blando.get("ticket_per_minute", 0)) > 0.0, "el coral blando tiene taquilla")
+	_build_corals("blando", 2)
+	var income := GameState.ticket_income_per_minute()
+	var expenses := GameState.expenses_per_minute()
+	check(is_equal_approx(income, 2.0 * float(blando["ticket_per_minute"])), "la taquilla suma la de cada coral construido")
+	check(income > expenses, "con 2 corales blandos la taquilla supera los gastos")
+	check(GameState.net_per_minute() < expenses * 0.5, "... pero solo ligeramente (balance +%s/min)" % GameState.net_per_minute())
+	var m0 := GameState.money
+	Economy.advance(60.0)
+	check(is_equal_approx(GameState.money, m0 + GameState.net_per_minute()), "en 1 minuto se suma el balance neto")
 
 
 func _test_save_load() -> void:

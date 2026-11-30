@@ -29,6 +29,7 @@ func _make_card(coral_id: String, coral: Dictionary) -> Control:
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.add_child(UI.label(str(coral["name"]), &"TitleLabel", UI.COLOR_TEXT, true))
 	info.add_child(UI.label("Tier %d · +%s Atractivo/s" % [int(coral["tier"]), UI.fmt(float(coral["attraction_per_second"]))], &"", UI.COLOR_ACCENT, true))
+	info.add_child(UI.label("Taquilla +$ %s/min" % UI.fmt(float(coral.get("ticket_per_minute", 0))), &"", UI.COLOR_MONEY, true))
 	info.add_child(UI.label("Construcción %s · Mant. %s/min" % [UI.fmt_time(float(coral["build_seconds"])), UI.fmt(float(coral.get("maintenance_per_minute", 0)))], &"DimLabel", UI.COLOR_DIM, true))
 	row.add_child(info)
 

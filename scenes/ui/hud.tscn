@@ -73,13 +73,13 @@ size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 36
 text = "Atractivo 0 / 0 /s"
 
-[node name="ExpensesLabel" type="Label" parent="TopBar/TopVBox/Row2"]
+[node name="NetLabel" type="Label" parent="TopBar/TopVBox/Row2"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(1, 0.4784, 0.4196, 1)
 theme_override_font_sizes/font_size = 36
-text = "Gastos -0/min"
+text = "+0/min"
 horizontal_alignment = 2
 
 [node name="Toast" type="Label" parent="."]

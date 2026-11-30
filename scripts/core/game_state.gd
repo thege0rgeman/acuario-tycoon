@@ -129,6 +129,21 @@ func attraction_used() -> float:
 	return total
 
 
+## Ingreso pasivo de taquilla por minuto: lo generan los corales ya construidos.
+func ticket_income_per_minute() -> float:
+	var total := 0.0
+	for reef: Dictionary in reefs:
+		for slot: Dictionary in reef["slots"]:
+			if not slot.is_empty() and float(slot["build_left"]) <= 0.0:
+				total += float(DataLoader.corals()[slot["coral"]].get("ticket_per_minute", 0))
+	return total
+
+
+## Balance neto continuo por minuto (taquilla - gastos). No incluye pagos de grupos.
+func net_per_minute() -> float:
+	return ticket_income_per_minute() - expenses_per_minute()
+
+
 ## Gastos continuos por minuto: base + mantenimiento de cada coral.
 func expenses_per_minute() -> float:
 	var total := float(DataLoader.economy().get("expenses", {}).get("base_per_minute", 0))
@@ -192,7 +207,7 @@ func to_dict() -> Dictionary:
 
 
 func from_dict(d: Dictionary) -> void:
-	money = float(d.get("money", money))
+	money = maxf(0.0, float(d.get("money", money)))  # por ahora no hay dinero negativo
 	science = float(d.get("science", science))
 	popularity = float(d.get("popularity", popularity))
 	if d.has("reefs"):

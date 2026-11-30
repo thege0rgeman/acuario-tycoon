@@ -13,7 +13,7 @@ const TAB_TITLES := ["Construir", "Visitantes", "Mejoras", "Instalaciones"]
 @onready var science_label: Label = %ScienceLabel
 @onready var popularity_label: Label = %PopularityLabel
 @onready var attraction_label: Label = %AttractionLabel
-@onready var expenses_label: Label = %ExpensesLabel
+@onready var net_label: Label = %NetLabel
 @onready var top_bar: Control = %TopBar
 @onready var panel: Control = %Panel
 @onready var panel_title: Label = %PanelTitle
@@ -112,7 +112,9 @@ func _refresh_infra() -> void:
 	var used := GameState.attraction_used()
 	attraction_label.text = "Atractivo %s / %s /s" % [UI.fmt(used), UI.fmt(cap)]
 	attraction_label.add_theme_color_override("font_color", UI.COLOR_WARN if used > cap else UI.COLOR_ACCENT)
-	expenses_label.text = "Gastos -%s/min" % UI.fmt(GameState.expenses_per_minute())
+	var net := GameState.net_per_minute()
+	net_label.text = "%s%s/min" % ["+" if net >= 0.0 else "-", UI.fmt(absf(net))]
+	net_label.add_theme_color_override("font_color", UI.COLOR_POSITIVE if net >= 0.0 else UI.COLOR_WARN)
 
 
 ## El panel ocupa el hueco entre la barra superior y la zona inferior.

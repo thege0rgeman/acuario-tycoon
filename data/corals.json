@@ -7,6 +7,7 @@
 			"price": 100,
 			"build_seconds": 8,
 			"attraction_per_second": 3,
+			"ticket_per_minute": 5,
 			"maintenance_per_minute": 1,
 			"color": "#ff9eb5",
 			"height": 0.8
@@ -18,6 +19,7 @@
 			"price": 750,
 			"build_seconds": 25,
 			"attraction_per_second": 20,
+			"ticket_per_minute": 30,
 			"maintenance_per_minute": 4,
 			"color": "#b48cff",
 			"height": 1.4

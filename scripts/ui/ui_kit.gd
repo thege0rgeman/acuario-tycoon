@@ -4,6 +4,7 @@ extends RefCounted
 
 const COLOR_ACCENT := Color("#3fe0c5")
 const COLOR_WARN := Color("#ff7a6b")
+const COLOR_POSITIVE := Color("#7ce38b")
 const COLOR_MONEY := Color("#ffc857")
 const COLOR_SCIENCE := Color("#88ccff")
 const COLOR_TEXT := Color("#e6f2f8")

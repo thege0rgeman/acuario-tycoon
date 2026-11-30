@@ -36,7 +36,7 @@ func _simulate_tick(dt: float) -> void:
 	tick_count += 1
 	_update_corals(dt)
 	_update_groups(dt)
-	_apply_expenses(dt)
+	_apply_cashflow(dt)
 	Events.sim_tick.emit(dt)
 
 
@@ -70,8 +70,10 @@ func _update_groups(dt: float) -> void:
 			Events.group_finished.emit(str(g["type"]), payment)
 
 
-## Gastos continuos (salarios, mantenimiento...). El dinero puede quedar en negativo.
-func _apply_expenses(dt: float) -> void:
-	var cost := GameState.expenses_per_minute() / 60.0 * dt
-	if cost != 0.0:
-		GameState.add_money(-cost)
+## Flujo continuo: taquilla menos gastos. Los gastos nunca bajan el dinero de 0.
+func _apply_cashflow(dt: float) -> void:
+	var delta := GameState.net_per_minute() / 60.0 * dt
+	if delta < 0.0:
+		delta = maxf(delta, -maxf(GameState.money, 0.0))
+	if delta != 0.0:
+		GameState.add_money(delta)

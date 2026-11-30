@@ -4,6 +4,7 @@
 [ext_resource type="Script" path="res://scripts/world/sand_grid.gd" id="2_grid"]
 [ext_resource type="Script" path="res://scripts/world/iso_camera.gd" id="3_cam"]
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="4_hud"]
+[ext_resource type="Script" path="res://scripts/world/reef_view.gd" id="5_reef"]
 
 [sub_resource type="Environment" id="Environment_sea"]
 background_mode = 1
@@ -30,6 +31,9 @@ shadow_enabled = true
 
 [node name="SandGrid" type="Node3D" parent="."]
 script = ExtResource("2_grid")
+
+[node name="ReefView" type="Node3D" parent="."]
+script = ExtResource("5_reef")
 
 [node name="IsoCamera" type="Camera3D" parent="."]
 projection = 1

@@ -1,0 +1,148 @@
+extends Node3D
+## Dibuja los arrecifes de GameState: plataforma gris, marcas de ranura y corales
+## como bloques de color (prototipo gris). Los corales en construcción crecen.
+
+const DataLoader = preload("res://scripts/core/data_loader.gd")
+
+const SLOT_MARGIN := 0.35       # hueco entre bloques de coral (m)
+const BUILDING_TINT := 0.45     # oscurece los corales que aún se construyen
+
+var grid: Node3D  # SandGrid
+var _slot_markers: Array = []  # [reef][slot] -> MeshInstance3D
+var _coral_meshes: Array = []  # [reef][slot] -> MeshInstance3D
+var _materials: Dictionary = {}
+var _highlight := false
+
+
+func setup(sand_grid: Node3D) -> void:
+	grid = sand_grid
+	rebuild()
+	Events.coral_placed.connect(func(_r: int, _s: int) -> void: refresh())
+	Events.coral_built.connect(func(_r: int, _s: int) -> void: refresh())
+	Events.sim_tick.connect(func(_dt: float) -> void: refresh())
+	Events.game_loaded.connect(rebuild)
+
+
+func rebuild() -> void:
+	for child in get_children():
+		child.queue_free()
+	_slot_markers.clear()
+	_coral_meshes.clear()
+	for r in GameState.reefs.size():
+		_build_reef(r)
+	refresh()
+
+
+## Muestra u oculta el resaltado de las ranuras libres (modo colocar).
+func set_highlight(enabled: bool) -> void:
+	_highlight = enabled
+	refresh()
+
+
+func refresh() -> void:
+	for r in _coral_meshes.size():
+		var slots: Array = GameState.reefs[r]["slots"]
+		for s in slots.size():
+			var slot: Dictionary = slots[s]
+			var marker: MeshInstance3D = _slot_markers[r][s]
+			var mesh: MeshInstance3D = _coral_meshes[r][s]
+			marker.material_override = _material("#3fe0c5" if (_highlight and slot.is_empty()) else "#5d636b", _highlight and slot.is_empty())
+			if slot.is_empty():
+				mesh.visible = false
+				continue
+			var coral: Dictionary = DataLoader.corals()[slot["coral"]]
+			var progress := GameState.build_progress(slot)
+			var h := float(coral.get("height", 1.0)) * lerpf(0.15, 1.0, progress)
+			(mesh.mesh as BoxMesh).size.y = h
+			mesh.position.y = reef_top(r) + h / 2.0
+			var color := Color.from_string(str(coral["color"]), Color.WHITE)
+			if progress < 1.0:
+				color = color.darkened(BUILDING_TINT)
+			mesh.material_override = _material(color.to_html(), false)
+			mesh.visible = true
+
+
+## Altura de la cara superior de la plataforma.
+func reef_top(reef_index: int) -> float:
+	var reef_type: Dictionary = DataLoader.reef_types()[GameState.reefs[reef_index]["type"]]
+	return float(reef_type.get("height", 0.4))
+
+
+## Celda de la cuadrícula que ocupa una ranura.
+func slot_cell(reef_index: int, slot_index: int) -> Vector2i:
+	var reef: Dictionary = GameState.reefs[reef_index]
+	var w := int(DataLoader.reef_types()[reef["type"]]["size_cells"][0])
+	var origin: Vector2i = reef["cell"]
+	return origin + Vector2i(slot_index % w, slot_index / w)
+
+
+## Ranura bajo un punto de la pantalla: Vector2i(arrecife, ranura) o (-1, -1).
+func pick_slot(camera: Camera3D, screen_pos: Vector2) -> Vector2i:
+	for r in GameState.reefs.size():
+		var plane := Plane(Vector3.UP, reef_top(r))
+		var hit: Variant = plane.intersects_ray(camera.project_ray_origin(screen_pos), camera.project_ray_normal(screen_pos))
+		if hit == null:
+			continue
+		var cell: Vector2i = grid.world_to_cell(hit)
+		for s in (GameState.reefs[r]["slots"] as Array).size():
+			if slot_cell(r, s) == cell:
+				return Vector2i(r, s)
+	return Vector2i(-1, -1)
+
+
+func _build_reef(r: int) -> void:
+	var reef: Dictionary = GameState.reefs[r]
+	var reef_type: Dictionary = DataLoader.reef_types()[reef["type"]]
+	var size_cells := Vector2i(int(reef_type["size_cells"][0]), int(reef_type["size_cells"][1]))
+	var cell_size: float = grid.cell_size
+	var top := reef_top(r)
+
+	# Plataforma
+	var first: Vector3 = grid.cell_to_world(reef["cell"])
+	var last: Vector3 = grid.cell_to_world(reef["cell"] + size_cells - Vector2i.ONE)
+	var platform := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(size_cells.x * cell_size - 0.2, top, size_cells.y * cell_size - 0.2)
+	platform.mesh = box
+	platform.position = (first + last) / 2.0 + Vector3(0, top / 2.0, 0)
+	platform.material_override = _material(str(reef_type.get("color", "#8a9099")), false)
+	add_child(platform)
+
+	# Ranuras y corales
+	var markers: Array = []
+	var corals: Array = []
+	for s in (reef["slots"] as Array).size():
+		var center: Vector3 = grid.cell_to_world(slot_cell(r, s))
+		var marker := MeshInstance3D.new()
+		var plate := BoxMesh.new()
+		plate.size = Vector3(cell_size - SLOT_MARGIN, 0.05, cell_size - SLOT_MARGIN)
+		marker.mesh = plate
+		marker.position = Vector3(center.x, top + 0.025, center.z)
+		add_child(marker)
+		markers.append(marker)
+
+		var coral := MeshInstance3D.new()
+		var cbox := BoxMesh.new()
+		cbox.size = Vector3(cell_size - SLOT_MARGIN * 2.0, 1.0, cell_size - SLOT_MARGIN * 2.0)
+		coral.mesh = cbox
+		coral.position = Vector3(center.x, top, center.z)
+		coral.visible = false
+		add_child(coral)
+		corals.append(coral)
+	_slot_markers.append(markers)
+	_coral_meshes.append(corals)
+
+
+func _material(html: String, glow: bool) -> StandardMaterial3D:
+	var key := html + ("_glow" if glow else "")
+	if _materials.has(key):
+		return _materials[key]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color.from_string(html, Color.MAGENTA)
+	mat.roughness = 1.0
+	if glow:
+		mat.emission_enabled = true
+		mat.emission = mat.albedo_color
+		mat.emission_energy_multiplier = 0.6
+	_materials[key] = mat
+	return mat

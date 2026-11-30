@@ -2,6 +2,11 @@ extends Camera3D
 ## Cámara isométrica ortográfica con ángulo fijo.
 ## - Un dedo (o arrastrar con el ratón): desplazar.
 ## - Pellizco con dos dedos (o rueda del ratón): zoom hacia el punto señalado.
+## - Toque corto sin arrastrar: emite `tapped` (para colocar objetos).
+
+signal tapped(screen_pos: Vector2)
+
+const TAP_MAX_MOVE := 30.0  # píxeles que se puede mover el dedo y seguir siendo un toque
 
 var focus: Vector3 = Vector3.ZERO
 var bounds: Rect2 = Rect2(-20, -20, 40, 40)  # límites del foco en el plano XZ
@@ -13,6 +18,8 @@ var distance: float = 80.0
 var _touches: Dictionary = {}  # índice del dedo -> posición en pantalla
 var _pinch_start_dist: float = 0.0
 var _pinch_start_size: float = 0.0
+var _tap_start: Vector2 = Vector2.ZERO
+var _tap_candidate: bool = false
 
 
 func setup(cfg: Dictionary, focus_bounds: Rect2) -> void:
@@ -34,13 +41,20 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			_touches[event.index] = event.position
+			_tap_candidate = _touches.size() == 1
+			_tap_start = event.position
 		else:
 			_touches.erase(event.index)
+			if _tap_candidate and _touches.is_empty():
+				_tap_candidate = false
+				tapped.emit(event.position)
 		if _touches.size() == 2:
 			_begin_pinch()
 	elif event is InputEventScreenDrag:
 		var prev: Vector2 = _touches.get(event.index, event.position - event.relative)
 		_touches[event.index] = event.position
+		if event.position.distance_to(_tap_start) > TAP_MAX_MOVE or _touches.size() > 1:
+			_tap_candidate = false
 		if _touches.size() == 1:
 			_pan(prev, event.position)
 		elif _touches.size() >= 2:
@@ -92,3 +106,9 @@ func _apply() -> void:
 	focus.z = clampf(focus.z, bounds.position.y, bounds.end.y)
 	focus.y = 0.0
 	global_position = focus + global_transform.basis.z * distance
+
+
+## Centra la cámara en un punto del suelo.
+func center_on(point: Vector3) -> void:
+	focus = point
+	_apply()

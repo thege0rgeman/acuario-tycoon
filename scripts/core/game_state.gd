@@ -210,13 +210,24 @@ func attraction_capacity() -> float:
 	return total
 
 
-## Atractivo nominal (sin salud ni penalizaciones): base del mantenimiento.
+## Atractivo nominal (sin salud ni penalizaciones).
 func nominal_attraction() -> float:
 	var total := 0.0
 	for reef: Dictionary in reefs:
 		for slot: Dictionary in reef["slots"]:
 			if is_built(slot):
 				total += float(DataLoader.corals()[slot["coral"]]["attraction_per_second"])
+	return total
+
+
+## Atractivo escalado por salud: base del mantenimiento (ECONOMIA.md §13).
+## Un coral que rinde al 30 % paga el 30 % del mantenimiento.
+func upkeep_attraction() -> float:
+	var total := 0.0
+	for reef: Dictionary in reefs:
+		for slot: Dictionary in reef["slots"]:
+			if is_built(slot):
+				total += float(DataLoader.corals()[slot["coral"]]["attraction_per_second"]) * health_output(float(slot["health"]))
 	return total
 
 
@@ -295,8 +306,9 @@ func maintain_equipment(index: int) -> bool:
 	return true
 
 
-## Consumo de un recurso. Luz y Agua: los corales construidos. Electricidad: depende
-## de la Luz y el Agua usadas (los focos y filtros consumen al trabajar).
+## Consumo de un recurso. Luz y Agua: los corales construidos, escalado por su salud
+## (un coral al 30 % consume el 30 %, ECONOMIA.md §13). Electricidad: depende de la
+## Luz y el Agua usadas (los focos y filtros consumen al trabajar).
 func resource_used(resource: String) -> float:
 	match resource:
 		"light", "water":
@@ -304,7 +316,7 @@ func resource_used(resource: String) -> float:
 			for reef: Dictionary in reefs:
 				for slot: Dictionary in reef["slots"]:
 					if is_built(slot):
-						total += float(DataLoader.corals()[slot["coral"]].get(resource, 0))
+						total += float(DataLoader.corals()[slot["coral"]].get(resource, 0)) * health_output(float(slot["health"]))
 			return total
 		"electricity":
 			var settings := DataLoader.equipment_settings()
@@ -352,15 +364,25 @@ func production_multiplier() -> float:
 
 # --- Dinero por minuto ---------------------------------------------------------
 
-## Taquilla = Atractivo libre x R x ticket_ratio.
+## Taquilla = (Atractivo libre + Atractivo reservado x group_ticket_share) x R x ticket_ratio.
+## Los visitantes de un grupo también compran entrada (ECONOMIA.md §13).
 func ticket_income_per_minute() -> float:
-	return attraction_free() * econ("R") * econ("ticket_ratio")
+	var reserved := minf(attraction_used(), attraction_capacity())
+	var ticketed := attraction_free() + reserved * econ("group_ticket_share")
+	return ticketed * econ("R") * econ("ticket_ratio")
 
 
-## Mantenimiento de un coral concreto (para mostrarlo en la UI).
+## Mantenimiento de un tipo de coral sano (para la tarjeta de CONSTRUIR).
 func coral_upkeep_per_minute(coral_id: String) -> float:
 	var att := float(DataLoader.corals()[coral_id]["attraction_per_second"])
 	return att * econ("R") * econ("coral_upkeep_ratio")
+
+
+## Mantenimiento real de un coral colocado (escalado por su salud).
+func slot_upkeep_per_minute(slot: Dictionary) -> float:
+	if not is_built(slot):
+		return 0.0
+	return coral_upkeep_per_minute(str(slot["coral"])) * health_output(float(slot["health"]))
 
 
 ## Factura por consumo: resource_bill $/min por unidad de Luz, Agua y Electricidad usada.
@@ -371,10 +393,10 @@ func resource_bill_per_minute() -> float:
 	return used * econ("resource_bill")
 
 
-## Gastos continuos = mantenimiento de corales + factura de recursos.
+## Gastos continuos = mantenimiento de corales (escalado por salud) + factura de recursos.
 ## (Fase 3 añadirá los sueldos.)
 func expenses_per_minute() -> float:
-	return nominal_attraction() * econ("R") * econ("coral_upkeep_ratio") + resource_bill_per_minute()
+	return upkeep_attraction() * econ("R") * econ("coral_upkeep_ratio") + resource_bill_per_minute()
 
 
 ## Flujo continuo que se aplica cada tick: taquilla - gastos.

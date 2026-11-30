@@ -180,3 +180,30 @@ Números que el resto del documento no fija y que se han elegido al implementar 
 | Exceso de Luz y Agua a la vez | código (`production_multiplier`) | se multiplican | Faltar ambos castiga más que faltar uno |
 | Exceso de Electricidad | código (`resource_capacity`) | reduce la capacidad de focos y filtros | La electricidad alimenta los equipos que dan Luz y Agua |
 | Mantenimiento de un coral degradado | código (`expenses_per_minute`) | se paga sobre el Atractivo nominal | Se paga aunque el coral rinda menos |
+
+## 13. Correcciones de balance tras la Fase 2 (pedidas por Jordi)
+
+Motivo: jugando normal se perdía dinero. Simulación de 30 min con 2 corales blandos y los equipos iniciales
+(`tests/sim_scenarios.tscn`), partiendo de 60 $:
+
+| Escenario | Antes | Después |
+|---|---|---|
+| (a) sin hacer nada | 60 → **0** (máx. 376 en el min 14) | 60 → **803** |
+| (b) Escolares sin parar + mantenimiento al saltar la alerta | 60 → 4.121 | 60 → 5.083 |
+| (c) Escolares sin parar, sin mantenimiento | 60 → 1.072 (máx. 1.548 en el min 14) | 60 → 3.775 |
+
+Cambios (prevalecen sobre §2-3 y §12 mientras no se diga lo contrario):
+
+| Cambio | Dónde | Valor |
+|---|---|---|
+| El mantenimiento del coral y la factura de Luz/Agua/Electricidad se escalan con lo que rinde por salud: un coral al 30 % paga el 30 %. Así un coral degradado nunca da balance negativo. | código (`upkeep_attraction`, `resource_used`) | — |
+| Hasta que haya empleados (Fase 3), la salud de corales y equipos no baja de este valor | `economy.json` `health_floor_until_staff` | 0,4 (rinde al 80 %) |
+| Degradación del coral blando hasta la Fase 3 (antes 20 min, §3) | `corals.json` `decay_minutes` | 40 min |
+| El Atractivo reservado por un grupo da esta parte de la taquilla normal (los visitantes del grupo también compran entrada) | `economy.json` `group_ticket_share` | 0,5 |
+
+Test permanente: en los escenarios (a), (b) y (c) el dinero a los 30 min debe ser mayor que al empezar (`tests/run_tests.gd`, `_test_scenarios`).
+
+Pendiente de decidir:
+- Con `group_ticket_share` = 0,5, durante una visita de Escolares con 2 corales blandos el flujo continuo sigue siendo **-5,3 $/min** (taquilla 31,5 − mantenimiento 21,6 − factura 15,2); el pago de 180 $ al terminar lo compensa de sobra. Para que no baje nada durante la visita hace falta `group_ticket_share` ≥ 0,59 (con 0,6 → +1,0 $/min; con 0,75 → +10,5 $/min).
+- El Cuerno de ciervo sigue en 28 min (§12): ahora se degrada más rápido que el coral blando (40 min). Si se quiere mantener la progresión 1 → 6, debería subir (p. ej. 48 min).
+- Los equipos de tier 1 (40 min) se degradan ahora igual de rápido que el coral blando, no al doble.

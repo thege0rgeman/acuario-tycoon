@@ -8,7 +8,7 @@
 			"attraction_per_second": 3,
 			"price": 220,
 			"build_seconds": 8,
-			"decay_minutes": 20,
+			"decay_minutes": 40,
 			"light": 3,
 			"water": 2.4,
 			"unlock_room": 1,

@@ -5,6 +5,7 @@ extends Node
 
 const DataLoader = preload("res://scripts/core/data_loader.gd")
 const UI = preload("res://scripts/ui/ui_kit.gd")
+const Scenarios = preload("res://tests/economy_scenarios.gd")
 
 var _failures := 0
 var _checks := 0
@@ -29,6 +30,7 @@ func _ready() -> void:
 	_test_overload()
 	_test_health()
 	_test_equipment_placement()
+	_test_scenarios()
 	_test_save_load()
 	_test_format()
 
@@ -142,6 +144,8 @@ func _test_doc_values() -> void:
 		var v: Array = corals_doc[id]
 		check(float(c["attraction_per_second"]) == v[0] and float(c["price"]) == v[1] and float(c["build_seconds"]) == v[2], "coral %s según §3" % id)
 	check(is_equal_approx(GameState.coral_upkeep_per_minute("blando"), 10.8), "mantenimiento del coral blando ≈ 11 $/min (§3)")
+	check(float(_coral("blando")["decay_minutes"]) == 40.0, "coral blando se degrada en 40 min hasta la Fase 3 (§13)")
+	check(GameState.econ("health_floor_until_staff") == 0.4 and GameState.econ("group_ticket_share") == 0.5, "correcciones del §13")
 	check(is_equal_approx(GameState.coral_upkeep_per_minute("cuerno_ciervo"), 54.0), "mantenimiento del cuerno de ciervo = 54 $/min (§3)")
 	var pay_doc := {"escolares": 180.0, "familias": 540.0, "cruceristas": 2640.0}
 	for id: String in pay_doc:
@@ -207,7 +211,8 @@ func _test_ticket_income() -> void:
 	GameState.start_group("escolares")
 	var req := float(_group("escolares")["required_attraction"])
 	check(is_equal_approx(GameState.attraction_free(), GameState.attraction_capacity() - req), "el grupo reserva su Atractivo")
-	check(is_equal_approx(GameState.ticket_income_per_minute(), full - req * 30.0 * 0.35), "el Atractivo reservado no da taquilla")
+	var share := GameState.econ("group_ticket_share")
+	check(is_equal_approx(GameState.ticket_income_per_minute(), full - req * 30.0 * 0.35 * (1.0 - share)), "el Atractivo reservado da el %d %% de la taquilla" % int(share * 100.0))
 	var group_rate := GameState.group_payment("escolares") / (float(_group("escolares")["duration_seconds"]) / 60.0)
 	check(is_equal_approx(GameState.net_per_minute(), GameState.cashflow_per_minute() + group_rate), "el balance del HUD incluye el ritmo de pago de los grupos")
 
@@ -264,18 +269,23 @@ func _test_health() -> void:
 	_build_corals("blando", 1)
 	var decay := float(_coral("blando")["decay_minutes"])
 	var base := float(_coral("blando")["attraction_per_second"])
+	var floor_health := GameState.econ("health_floor_until_staff")
 	var slot := GameState.get_slot(0, 0)
 	slot["health"] = 1.0
 	Economy.advance(decay * 60.0 * 0.4)
 	check(absf(float(slot["health"]) - 0.6) < 0.01, "la salud baja con el tiempo (%.2f)" % float(slot["health"]))
 	check(is_equal_approx(GameState.coral_attraction(slot), base), "por encima del 50 % el coral rinde al 100 %")
 	check(int(GameState.care_needed()["corals"]) == 0, "aun no necesita cuidados")
-	Economy.advance(decay * 60.0 * 0.35)
-	check(absf(float(slot["health"]) - 0.25) < 0.01, "salud al 25 %")
-	check(absf(GameState.coral_attraction(slot) - base * 0.5) < 0.05, "al 25 % de salud rinde la mitad")
-	check(int(GameState.care_needed()["corals"]) == 1, "el coral aparece en las alertas de cuidados")
 	Economy.advance(decay * 60.0)
-	check(float(slot["health"]) == 0.0, "la salud no baja de 0")
+	check(is_equal_approx(float(slot["health"]), floor_health), "hasta la Fase 3 la salud no baja del %d %%" % int(floor_health * 100.0))
+	var out := GameState.health_output(floor_health)
+	check(absf(GameState.coral_attraction(slot) - base * out) < 0.01, "en el suelo el coral rinde al %d %%" % int(out * 100.0))
+	check(int(GameState.care_needed()["corals"]) == 1, "el coral aparece en las alertas de cuidados")
+
+	# Un coral degradado paga mantenimiento y factura en proporción a lo que rinde.
+	check(is_equal_approx(GameState.slot_upkeep_per_minute(slot), GameState.coral_upkeep_per_minute("blando") * out), "mantenimiento escalado por salud")
+	check(is_equal_approx(GameState.resource_used("light"), float(_coral("blando")["light"]) * out), "consumo de Luz escalado por salud")
+	check(GameState.cashflow_per_minute() > 0.0, "un coral degradado nunca da balance negativo (%+.2f/min)" % GameState.cashflow_per_minute())
 
 	var cost := GameState.coral_maintenance_cost(0, 0)
 	check(is_equal_approx(cost, float(_coral("blando")["price"]) * 0.05), "mantenimiento = 5 % del precio")
@@ -291,6 +301,8 @@ func _test_health() -> void:
 	Economy.advance(e_decay * 60.0 * 0.5 + 1.0)
 	check(float(GameState.equipment[0]["health"]) < 0.5, "los equipos tambien se degradan")
 	check(int(GameState.care_needed()["equipment"]) >= 1, "el equipo aparece en las alertas")
+	Economy.advance(e_decay * 60.0)
+	check(is_equal_approx(float(GameState.equipment[0]["health"]), floor_health), "los equipos tampoco bajan del suelo")
 	check(GameState.maintain_equipment(0) and float(GameState.equipment[0]["health"]) == 1.0, "mantenimiento de equipo")
 
 
@@ -314,6 +326,13 @@ func _test_equipment_placement() -> void:
 	check(GameState.move_equipment(idx, Vector2i(1, 0)), "se puede mover a su propia casilla")
 	_fresh(0.0)
 	check(not GameState.place_equipment("foco_led", Vector2i(0, 0)), "sin dinero no se coloca")
+
+
+## Test permanente (ECONOMIA.md §13): en los 3 escenarios de 30 minutos el dinero sube.
+func _test_scenarios() -> void:
+	for key: String in Scenarios.SCENARIOS:
+		var history := Scenarios.run(key, 30)
+		check(history[30] > history[0], "escenario (%s) %s: %.0f -> %.0f a los 30 min" % [key, Scenarios.SCENARIOS[key], history[0], history[30]])
 
 
 func _test_save_load() -> void:

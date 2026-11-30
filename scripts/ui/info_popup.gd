@@ -122,8 +122,8 @@ func _refresh_coral() -> void:
 	var real := GameState.coral_attraction(slot)
 	_details.text = "Atractivo %s/s de %s (%d %%)\nConsume Luz %s · Agua %s\nMantenimiento %s/min" % [
 		UI.fmt(real), UI.fmt(base), int(round(real / base * 100.0)) if base > 0.0 else 0,
-		UI.fmt(float(coral.get("light", 0))), UI.fmt(float(coral.get("water", 0))),
-		UI.fmt(GameState.coral_upkeep_per_minute(str(slot["coral"]))),
+		UI.fmt(float(coral.get("light", 0)) * GameState.health_output(health)), UI.fmt(float(coral.get("water", 0)) * GameState.health_output(health)),
+		UI.fmt(GameState.slot_upkeep_per_minute(slot)),
 	]
 	_set_maintain(GameState.coral_maintenance_cost(_reef, _slot), health < 1.0)
 

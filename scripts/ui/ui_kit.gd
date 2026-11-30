@@ -1,0 +1,72 @@
+extends RefCounted
+## Piezas de UI reutilizables (tarjetas, etiquetas, colores) y formato de números.
+## Uso: const UI = preload("res://scripts/ui/ui_kit.gd")
+
+const COLOR_ACCENT := Color("#3fe0c5")
+const COLOR_WARN := Color("#ff7a6b")
+const COLOR_MONEY := Color("#ffc857")
+const COLOR_SCIENCE := Color("#88ccff")
+const COLOR_TEXT := Color("#e6f2f8")
+const COLOR_DIM := Color("#8fb0c4")
+
+
+## 1234 -> "1.2K", 2500000 -> "2.5M"...
+static func fmt(v: float) -> String:
+	var suffixes := ["", "K", "M", "B", "T"]
+	var i := 0
+	var x := absf(v)
+	while x >= 1000.0 and i < suffixes.size() - 1:
+		x /= 1000.0
+		i += 1
+	var prefix := "-" if v < 0 else ""
+	if i == 0:
+		return prefix + str(int(x))
+	return prefix + ("%.1f" % x) + suffixes[i]
+
+
+## 75 -> "1:15", 8 -> "8 s"
+static func fmt_time(seconds: float) -> String:
+	var s := int(ceil(seconds))
+	if s < 60:
+		return "%d s" % s
+	return "%d:%02d" % [s / 60, s % 60]
+
+
+static func card() -> PanelContainer:
+	var c := PanelContainer.new()
+	c.theme_type_variation = &"Card"
+	return c
+
+
+## `wrap`: el texto salta de línea en vez de ensanchar la tarjeta (úsalo en tarjetas).
+static func label(text: String, variation: StringName = &"", color: Color = Color(0, 0, 0, 0), wrap: bool = false) -> Label:
+	var l := Label.new()
+	l.text = text
+	if wrap:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if variation != &"":
+		l.theme_type_variation = variation
+	if color.a > 0.0:
+		l.add_theme_color_override("font_color", color)
+	return l
+
+
+## Botón de ancho fijo: el texto se recorta en vez de ensanchar la fila.
+static func fixed_button(text: String, width: float = 270.0) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(width, 100)
+	b.clip_text = true
+	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return b
+
+
+## Cuadrado de color que hace de icono mientras no hay arte.
+static func swatch(color: Color, side: float = 110.0) -> ColorRect:
+	var r := ColorRect.new()
+	r.color = color
+	r.custom_minimum_size = Vector2(side, side)
+	r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r

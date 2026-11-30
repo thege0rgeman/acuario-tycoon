@@ -1,15 +1,10 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/hud.gd" id="1_hud"]
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_top"]
-bg_color = Color(0.0706, 0.1882, 0.2902, 0.92)
-corner_radius_bottom_left = 32
-corner_radius_bottom_right = 32
-content_margin_left = 40.0
-content_margin_top = 90.0
-content_margin_right = 40.0
-content_margin_bottom = 30.0
+[ext_resource type="Theme" path="res://assets/ui/theme.tres" id="2_theme"]
+[ext_resource type="Script" path="res://scripts/ui/build_panel.gd" id="3_build"]
+[ext_resource type="Script" path="res://scripts/ui/visitors_panel.gd" id="4_visitors"]
+[ext_resource type="Script" path="res://scripts/ui/active_groups_bar.gd" id="5_groups"]
 
 [node name="HUD" type="Control"]
 layout_mode = 3
@@ -19,43 +14,228 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+theme = ExtResource("2_theme")
 script = ExtResource("1_hud")
 
 [node name="TopBar" type="PanelContainer" parent="."]
+unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
 grow_horizontal = 2
-mouse_filter = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_top")
+theme_type_variation = &"TopBarPanel"
 
-[node name="Row" type="HBoxContainer" parent="TopBar"]
+[node name="TopVBox" type="VBoxContainer" parent="TopBar"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="Row1" type="HBoxContainer" parent="TopBar/TopVBox"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 24
 
-[node name="MoneyLabel" type="Label" parent="TopBar/Row"]
+[node name="MoneyLabel" type="Label" parent="TopBar/TopVBox/Row1"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(1, 0.7843, 0.3412, 1)
-theme_override_font_sizes/font_size = 52
+theme_override_font_sizes/font_size = 54
 text = "$ 0"
 
-[node name="ScienceLabel" type="Label" parent="TopBar/Row"]
+[node name="ScienceLabel" type="Label" parent="TopBar/TopVBox/Row1"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.5333, 0.8, 1, 1)
-theme_override_font_sizes/font_size = 52
+theme_override_font_sizes/font_size = 54
 text = "PC 0"
 horizontal_alignment = 1
 
-[node name="PopularityLabel" type="Label" parent="TopBar/Row"]
+[node name="PopularityLabel" type="Label" parent="TopBar/TopVBox/Row1"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.2471, 0.8784, 0.7725, 1)
-theme_override_font_sizes/font_size = 52
+theme_override_font_sizes/font_size = 54
 text = "★ 0"
 horizontal_alignment = 2
+
+[node name="Row2" type="HBoxContainer" parent="TopBar/TopVBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 24
+
+[node name="AttractionLabel" type="Label" parent="TopBar/TopVBox/Row2"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 36
+text = "Atractivo 0 / 0 /s"
+
+[node name="ExpensesLabel" type="Label" parent="TopBar/TopVBox/Row2"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 0.4784, 0.4196, 1)
+theme_override_font_sizes/font_size = 36
+text = "Gastos -0/min"
+horizontal_alignment = 2
+
+[node name="Toast" type="Label" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 330.0
+offset_bottom = 400.0
+grow_horizontal = 2
+theme_override_colors/font_outline_color = Color(0.0431, 0.1176, 0.1765, 1)
+theme_override_constants/outline_size = 14
+theme_override_font_sizes/font_size = 44
+horizontal_alignment = 1
+
+[node name="Panel" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = 300.0
+offset_bottom = -330.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_type_variation = &"BottomPanel"
+
+[node name="PanelVBox" type="VBoxContainer" parent="Panel"]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="PanelTitle" type="Label" parent="Panel/PanelVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TitleLabel"
+text = "Construir"
+
+[node name="Scroll" type="ScrollContainer" parent="Panel/PanelVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Pages" type="VBoxContainer" parent="Panel/PanelVBox/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="BuildPage" type="VBoxContainer" parent="Panel/PanelVBox/Scroll/Pages"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("3_build")
+
+[node name="VisitorsPage" type="VBoxContainer" parent="Panel/PanelVBox/Scroll/Pages"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+script = ExtResource("4_visitors")
+
+[node name="UpgradesPage" type="Label" parent="Panel/PanelVBox/Scroll/Pages"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"DimLabel"
+text = "Próximamente: mejoras del taller e investigación."
+
+[node name="FacilitiesPage" type="Label" parent="Panel/PanelVBox/Scroll/Pages"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"DimLabel"
+text = "Próximamente: generadores, filtros y focos."
+
+[node name="Bottom" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="PlacementBanner" type="PanelContainer" parent="Bottom"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"BarPanel"
+
+[node name="Row" type="HBoxContainer" parent="Bottom/PlacementBanner"]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="PlacementLabel" type="Label" parent="Bottom/PlacementBanner/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.2471, 0.8784, 0.7725, 1)
+text = "Toca una ranura libre"
+autowrap_mode = 3
+
+[node name="CancelButton" type="Button" parent="Bottom/PlacementBanner/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(240, 100)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"SecondaryButton"
+text = "Cancelar"
+
+[node name="ActiveGroupsBar" type="PanelContainer" parent="Bottom"]
+layout_mode = 2
+theme_type_variation = &"BarPanel"
+script = ExtResource("5_groups")
+
+[node name="TabBar" type="PanelContainer" parent="Bottom"]
+layout_mode = 2
+theme_type_variation = &"TabBarPanel"
+
+[node name="Tabs" type="HBoxContainer" parent="Bottom/TabBar"]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="BuildTab" type="Button" parent="Bottom/TabBar/Tabs"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 130)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"TabButton"
+toggle_mode = true
+text = "CONSTRUIR"
+
+[node name="VisitorsTab" type="Button" parent="Bottom/TabBar/Tabs"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 130)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"TabButton"
+toggle_mode = true
+text = "VISITANTES"
+
+[node name="UpgradesTab" type="Button" parent="Bottom/TabBar/Tabs"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 130)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"TabButton"
+toggle_mode = true
+text = "MEJORAS"
+
+[node name="FacilitiesTab" type="Button" parent="Bottom/TabBar/Tabs"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 130)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"TabButton"
+toggle_mode = true
+text = "INSTALACIONES"

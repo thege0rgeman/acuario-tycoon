@@ -36,6 +36,8 @@ const CORALS_PER_DIVER := 8
 const EQUIPMENT_PER_TECH := 10
 
 var _cell_cursor := 0
+## Calibración: se comporta como si siempre le faltara Atractivo (crece en cuanto puede).
+var always_grow := false
 
 
 func setup() -> void:
@@ -180,6 +182,8 @@ func _gain(coral_id: String) -> float:
 
 
 func _need_attraction() -> bool:
+	if always_grow:
+		return true
 	var n := GameState.next_room()
 	return n > 0 and GameState.attraction_capacity() < float(GameState.room_data(n)["min_attraction"])
 

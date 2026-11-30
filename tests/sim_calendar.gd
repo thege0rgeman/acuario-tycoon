@@ -65,6 +65,7 @@ func _ready() -> void:
 	var opened_active := {}
 	var bot := Bot.new()
 	bot.setup()
+	bot.always_grow = _calibrate != ""
 	if _calibrate != "":
 		_lock_rooms()  # bot.setup() reinicia la partida, pero no los datos
 	_calib.append({"room": 1, "sim_seconds": 0.0, "income": GameState.net_per_minute(), "attraction": 0.0})
@@ -120,7 +121,8 @@ func _ready() -> void:
 		prev = t
 		var ok := ""
 		if TARGETS.has(n):
-			ok = "sí" if day >= TARGETS[n][0] and day < TARGETS[n][1] + 1.0 else ("antes" if day < TARGETS[n][0] else "tarde")
+			var cal_day := floorf(day)  # día de calendario (día 15 23:00 -> 15)
+			ok = "sí" if cal_day >= TARGETS[n][0] and cal_day <= floorf(TARGETS[n][1]) else ("antes" if cal_day < TARGETS[n][0] else "tarde")
 		print("%d\t%s\t%.2f\t%.2f d\t%s\t%s" % [n, _when(t), day, gap, _target_text(n), ok])
 	if opened_active.has(2):
 		print("Sala 2 abierta tras %.0f min de juego activo" % opened_active[2])

@@ -340,3 +340,23 @@ por etapa se propone con los resultados de la simulación.
 - **B**: cumple el máximo de 5 días por espera (la sala 15 llega hacia el día 38-39).
 Calibración: `tests/sim_calendar.tscn -- --calibrate=A|B --out=...` abre cada sala el día objetivo y mide el ingreso y el
 Atractivo del bot; precio = 50 % del ingreso entre salas; Atractivo mínimo = 80 % del Atractivo del día objetivo.
+
+### Resultados de la simulación (con plataformas, niveles de arrecife y precios de equipos ×2)
+
+Salas calibradas en `tests/proposals/rooms_A.json` y `rooms_B.json` (no están en `data/` hasta que Jordi decida).
+
+| Sala | Precio actual | Precio A | Precio B | Atractivo actual | Atr. A | Atr. B | Día (A) | Día (B) | Objetivo |
+|---|---|---|---|---|---|---|---|---|---|
+| 2 | 880 | 810 | 810 | 4,5 | 14 | 14 | 1 (9 min) | 1 (9 min) | 1ª sesión |
+| 5 | 170 K | 7,4 K | 7,4 K | 480 | 81 | 81 | 1 | 1 | día 1 |
+| 8 | 5,4 M | 450 K | 680 K | 9,4 K | 2,5 K | 2,6 K | 5 | 5 | día 4-5 |
+| 10 | 37 M | 53 M | 45 M | 38 K | 71 K | 67 K | 14 | 15 | día 12-14 |
+| 12 | 180 M | 930 M | 640 M | 92 K | 250 K | 250 K | 23 | 23 | día 21-28 |
+| 13 | 560 M | 4,1 B | 1,8 B | 320 K | 1,7 M | 1,1 M | 34 | 31 | — |
+| 15 | 2,7 B | 9,3 B | 5,9 B | 760 K | 2,0 M | 2,0 M | 38 | 37 | día 49-56 |
+
+Espera más larga: A 11,6 días (sala 13); B 8 días (sala 13). Buen jugador en horas activas: A 40,8 h, B 38,5 h.
+
+**Hallazgo principal:** hacia el día 33-35 el bot ya tiene todo lo comprable (corales T6 en arrecifes casi al máximo): el
+Atractivo se estanca en ~2 M/s y el ingreso en 60-110 M/min (10-17 B por día de juego realista). A partir de ahí solo se
+puede alargar con precios (esperar sin nada que comprar) o con contenido nuevo que absorba dinero.

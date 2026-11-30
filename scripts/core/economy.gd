@@ -41,6 +41,7 @@ func _simulate_tick(dt: float) -> void:
 	GameState.begin_cache()
 	_update_groups(dt)
 	_apply_cashflow(dt)
+	StaffLogic.update_salary_base(dt)
 	GameState.end_cache()
 	if GameState.renew_cooldown > 0.0:
 		GameState.renew_cooldown = maxf(0.0, GameState.renew_cooldown - dt)

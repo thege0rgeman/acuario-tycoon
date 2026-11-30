@@ -81,7 +81,7 @@
 			"decay_minutes": 120,
 			"light": 9000,
 			"water": 7200,
-			"unlock_room": 12,
+			"unlock_room": 13,
 			"color": "#3fe0ff",
 			"height": 2.0
 		}

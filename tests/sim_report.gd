@@ -37,9 +37,13 @@ static func snapshot() -> String:
 	var slots := 0
 	for reef: Dictionary in GameState.reefs:
 		slots += (reef["slots"] as Array).size()
-	return "corales %d/%d ranuras (%s) · equipos %d/%d plataformas (Luz %s · Agua %s · Elec %s) · arrecifes niv. %s · plantilla %d" % [
+	var room_lv: Array[String] = []
+	for n in range(1, GameState.rooms_open + 1):
+		room_lv.append(str(GameState.room_level(n)))
+	return "corales %d/%d ranuras (%s) · equipos %d/%d plataformas (Luz %s · Agua %s · Elec %s) · arrecifes niv. %s · salas niv. %s · marketing %d · plantilla %d" % [
 		count, slots, _tiers(corals), GameState.platforms_used(), GameState.equipment_platforms(),
-		_tiers(eq["light"]), _tiers(eq["water"]), _tiers(eq["electricity"]), ",".join(levels), GameState.staff.size()]
+		_tiers(eq["light"]), _tiers(eq["water"]), _tiers(eq["electricity"]), ",".join(levels), ",".join(room_lv),
+		GameState.marketing_level, GameState.staff.size()]
 
 
 static func _tiers(d: Dictionary) -> String:

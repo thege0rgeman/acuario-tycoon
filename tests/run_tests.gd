@@ -48,6 +48,7 @@ func _ready() -> void:
 	_test_reef_levels()
 	_test_platforms()
 	_test_fire()
+	_test_room_levels_marketing()
 	_test_overload_never_traps()
 	_test_save_load()
 	_test_format()
@@ -575,14 +576,28 @@ func _force_attraction(att: float) -> void:
 	for r in GameState.reefs.size():
 		for s in (GameState.reefs[r]["slots"] as Array).size():
 			GameState.reefs[r]["slots"][s] = {"coral": best, "build_left": 0.0, "build_total": 1.0, "health": 1.0}
-	# Equipo de sobra para que no haya penalización por exceso
+	# Si no llega (salas altas sin el tier siguiente), arrecifes al nivel máximo (PROPUESTA §17)
+	if GameState.attraction_capacity() < att and GameState.rooms_open >= 10:
+		for r in GameState.reefs.size():
+			var levels := GameState.reef_levels(r)
+			GameState.reefs[r]["level"] = levels.size()
+			var slots: Array = GameState.reefs[r]["slots"]
+			while slots.size() < int(levels[-1]["slots"]):
+				slots.append({"coral": best, "build_left": 0.0, "build_total": 1.0, "health": 1.0})
+		GameState.invalidate_cache()
+	# Equipo de sobra (el de tier más alto desbloqueado) para que no haya penalización por exceso
 	GameState.equipment = []
+	var best_eq := {}
+	for id: String in DataLoader.equipment_types():
+		var e: Dictionary = DataLoader.equipment_types()[id]
+		if e["resource"] != "rest" and GameState.is_unlocked(e) and (not best_eq.has(e["resource"]) or float(e["capacity"]) > float(DataLoader.equipment_types()[best_eq[e["resource"]]]["capacity"])):
+			best_eq[e["resource"]] = id
 	for res: String in ["light", "water", "electricity"]:
-		GameState.equipment.append({"type": "foco_led" if res == "light" else ("filtro_basico" if res == "water" else "generador_pequeno"), "cell": Vector2i(0, 0), "health": 1.0})
-	var need := GameState.resource_used("electricity") + GameState.resource_used("light") + GameState.resource_used("water")
-	for i in int(ceil(need / 11.0)) + 1:
-		for t: String in ["foco_led", "filtro_basico", "generador_pequeno"]:
-			GameState.equipment.append({"type": t, "cell": Vector2i(1 + i % 5, 1 + i / 5), "health": 1.0})
+		var cap := float(DataLoader.equipment_types()[best_eq[res]]["capacity"])
+		var used := GameState.resource_used(res) * 1.5 + GameState.resource_used("light") + GameState.resource_used("water")
+		for i in int(ceil(used / cap)) + 1:
+			GameState.equipment.append({"type": best_eq[res], "cell": Vector2i(1 + i % 5, 1 + i / 5), "health": 1.0})
+	GameState.invalidate_cache()
 	if GameState.attraction_capacity() < att:
 		push_warning("_force_attraction: no llega a %s" % att)
 
@@ -590,7 +605,7 @@ func _force_attraction(att: float) -> void:
 ## Las tablas §3-6 de ECONOMIA.md están en data/.
 func _test_doc_tables() -> void:
 	var corals_doc := {"cerebro": [3, 80, 43000, 120, 64, 51, 4], "gorgonia": [4, 450, 610000, 300, 315, 252, 6],
-		"fuego": [5, 2800, 9200000, 600, 1680, 1340, 9], "luminiscente": [6, 18000, 140000000, 1200, 9000, 7200, 12]}
+		"fuego": [5, 2800, 9200000, 600, 1680, 1340, 9], "luminiscente": [6, 18000, 140000000, 1200, 9000, 7200, 13]}  # T6: sala 13 (PROPUESTA §18)
 	for id: String in corals_doc:
 		var c := _coral(id)
 		var v: Array = corals_doc[id]
@@ -604,7 +619,7 @@ func _test_doc_tables() -> void:
 		"matriz_luminica": [1600, 430000], "depuradora_uv": [1300, 390000], "turbina_mareomotriz": [1200, 270000],
 		"sol_artificial": [8400, 6400000], "planta_osmosis": [6700, 5600000], "planta_geotermica": [6200, 4000000],
 		"aurora_abisal": [45000, 98000000], "pradera_posidonia": [36000, 86000000], "reactor_fusion": [33000, 61000000]}
-	# PROPUESTA §17: capacidades de §4; precio por unidad x2 por tier respecto al T1 de su recurso.
+	# PROPUESTA §18: capacidades de §4; precio por unidad x2,5 por tier respecto al T1 de su recurso.
 	var t1_unit := {}
 	for id: String in DataLoader.equipment_types():
 		var e: Dictionary = DataLoader.equipment_types()[id]
@@ -613,8 +628,8 @@ func _test_doc_tables() -> void:
 	for id: String in eq_doc:
 		var e: Dictionary = DataLoader.equipment_types()[id]
 		var unit := float(e["price"]) / float(e["capacity"])
-		var expected: float = float(t1_unit[e["resource"]]) * pow(2.0, int(e["tier"]) - 1)
-		check(float(e["capacity"]) == eq_doc[id][0] and absf(unit - expected) / expected < 0.02, "equipo %s: capacidad §4, precio x2 por tier (§17)" % id)
+		var expected: float = float(t1_unit[e["resource"]]) * pow(2.5, int(e["tier"]) - 1)
+		check(float(e["capacity"]) == eq_doc[id][0] and absf(unit - expected) / expected < 0.02, "equipo %s: capacidad §4, precio x2,5 por tier (§18)" % id)
 	var rooms_doc := [[0, 0], [880, 4.5], [13000, 45], [28000, 140], [170000, 480], [380000, 1200], [2400000, 4000],
 		[5400000, 9400], [12000000, 11000], [37000000, 38000], [81000000, 84000], [180000000, 92000],
 		[560000000, 320000], [1200000000, 700000], [2700000000, 760000]]
@@ -740,13 +755,25 @@ func _test_workshop_unlock() -> void:
 
 
 func _test_salary_stage() -> void:
+	# PROPUESTA §18: sueldo base = 1,5 % del ingreso bruto medio (media móvil de 1 h), mínimo 25.
 	_fresh()
 	var b := _hire("buzo")
-	check(is_equal_approx(StaffLogic.employee_salary(b), 25.0), "etapa 1: 25 $/min")
+	check(is_equal_approx(StaffLogic.employee_salary(b), 25.0), "sin ingresos: sueldo mínimo 25 $/min")
 	_open_rooms(2)
-	check(is_equal_approx(StaffLogic.employee_salary(b), 120.0), "etapa 2: el mismo empleado cobra 120 $/min (§7)")
-	check(is_equal_approx(GameState.salaries_per_minute(), 120.0), "los gastos usan el sueldo de la etapa")
-	check(is_equal_approx(StaffLogic.hire_cost(StaffLogic.make_candidate("buzo", 1, "")), 3600.0), "contratar = 30 x sueldo actual")
+	check(is_equal_approx(StaffLogic.employee_salary(b), 25.0), "abrir salas ya no sube los sueldos de golpe")
+	GameState.money = 0.0
+	_build_corals("blando", 4)
+	var target := 0.015 * GameState.gross_income_per_minute()
+	GameState.salary_base = 25.0
+	StaffLogic.update_salary_base(60.0)
+	var expected := 25.0 + (maxf(25.0, target) - 25.0) * 60.0 / 3600.0
+	check(is_equal_approx(GameState.salary_base, expected), "el sueldo se acerca poco a poco al 1,5 %% del ingreso (1/60 en 1 min)")
+	GameState.salary_base = 2000.0
+	StaffLogic.update_salary_base(3600.0)
+	check(is_equal_approx(GameState.salary_base, maxf(25.0, target)), "en 1 h llega al 1,5 %% del ingreso bruto")
+	check(is_equal_approx(GameState.salaries_per_minute(), StaffLogic.employee_salary(b)), "los gastos usan el sueldo actual")
+	var cand := StaffLogic.make_candidate("buzo", 1, "")
+	check(is_equal_approx(StaffLogic.hire_cost(cand), 30.0 * StaffLogic.salary_for("buzo", 1, "")), "contratar = 30 x sueldo actual")
 
 
 func _test_cache() -> void:
@@ -833,6 +860,36 @@ func _test_fire() -> void:
 	_hire("tecnico")
 	check(StaffLogic.fire(int(b["id"])), "despedir")
 	check(GameState.staff.size() == 1 and is_equal_approx(GameState.salaries_per_minute(), 25.0), "despedir quita el sueldo")
+
+
+func _test_room_levels_marketing() -> void:
+	# PROPUESTA §18
+	_fresh()
+	_build_corals("blando", 4)
+	var att := GameState.attraction_capacity()
+	check(GameState.room_level(1) == 1 and is_equal_approx(GameState.room_level_price(1), 500.0), "sala 1: nivel 1, el nivel 2 cuesta 500")
+	GameState.money = 1e6
+	check(GameState.upgrade_room(1), "subir la sala 1 a nivel 2")
+	check(is_equal_approx(GameState.attraction_capacity(), att * 1.1), "+10 %% de Atractivo de la sala")
+	check(GameState.equipment_platforms() == 8, "+2 plataformas por nivel")
+	check(GameState.upgrade_room(1) and GameState.upgrade_room(1) and not GameState.upgrade_room(1), "4 niveles como máximo")
+	_open_rooms(2)
+	check(is_equal_approx(GameState.room_level_price(2), 500.0 * 3.2), "el precio escala con la sala")
+	var ticket := GameState.ticket_income_per_minute()
+	var price := GameState.marketing_price()
+	check(GameState.buy_marketing() and is_equal_approx(GameState.ticket_income_per_minute(), ticket * 1.02), "marketing: +2 %% de taquilla")
+	check(is_equal_approx(GameState.marketing_price(), price * 1.5), "marketing: precio x1,5 por nivel")
+	check(SaveSystem.save_game(), "guardar con niveles de sala y marketing")
+	GameState.reset()
+	SaveSystem.load_game()
+	check(GameState.room_level(1) == 4 and GameState.marketing_level == 1, "niveles de sala y marketing se guardan")
+	SaveSystem.delete_save()
+	# Ventajas de prestigio (provisional)
+	GameState.perks = {"start_rooms": 1, "attraction": 0.05}
+	GameState.reset()
+	check(GameState.rooms_open == 2 and GameState.reefs.size() == 2, "ventaja: empezar con la sala 2 abierta")
+	GameState.perks = {}
+	GameState.reset()
 
 
 func _test_save_load() -> void:

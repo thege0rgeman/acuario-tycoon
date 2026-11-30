@@ -18,6 +18,9 @@ extends RefCounted
 ##   - Despide al empleado más caro si los sueldos pasan del FIRE_RATIO del ingreso bruto.
 ##   - Hace a mano el mantenimiento que no cubren sus empleados (salud < 50 %).
 ##   - Compra mejoras del taller que cuesten menos de 5 min de ingreso.
+##   - PROPUESTA §18: sube niveles de sala y la Campaña de marketing si se amortizan en
+##     < PATIENCE min (o si necesita plataformas), salvo que esté ahorrando para la sala.
+##   - Cuenta en `purchases` cada decisión en la que ha gastado dinero (para medir días sin compras).
 
 const DataLoader = preload("res://scripts/core/data_loader.gd")
 const StaffLogic = preload("res://scripts/core/staff_logic.gd")
@@ -38,6 +41,8 @@ const EQUIPMENT_PER_TECH := 10
 var _cell_cursor := 0
 ## Calibración: se comporta como si siempre le faltara Atractivo (crece en cuanto puede).
 var always_grow := false
+## Número de decisiones con alguna compra (abrir sala, corales, equipos, mejoras, contratar...).
+var purchases := 0
 
 
 func setup() -> void:
@@ -47,18 +52,66 @@ func setup() -> void:
 
 ## Una decisión del bot (llamar cada DECISION_SECONDS).
 func decide() -> void:
+	var before := GameState.money
 	if GameState.room_lock_reason() == "":
 		GameState.open_room()
-	_accept_groups()
+	accept_groups()
 	_manual_maintenance()
+	var bought := GameState.money < before
+	before = GameState.money
 	if not _saving_for_room():
 		_upgrade_reefs()
 		_buy_corals()
+		_upgrade_rooms()
+		_buy_marketing()
 	_ensure_infrastructure()
 	_recover()
 	_fire()
 	_hire()
 	_buy_upgrades()
+	if bought or GameState.money < before:
+		purchases += 1
+
+
+## Valor por minuto de 1 Atractivo/s extra sin mantenimiento (bonus de nivel de sala).
+func _attraction_value() -> float:
+	var t := clampi(GameState.stage() - 1, 0, GROUP_BONUS.size() - 1)
+	return GameState.econ("R") * (UTIL * GROUP_BONUS[t] + (1.0 - UTIL) * TAQ) * GameState.marketing_multiplier()
+
+
+func _upgrade_rooms() -> void:
+	for attempt in 4:
+		var best := -1
+		var best_payback := INF
+		for n in range(1, GameState.rooms_open + 1):
+			var price := GameState.room_level_price(n)
+			if price < 0.0 or price > GameState.money:
+				continue
+			var att := 0.0
+			for slot: Dictionary in GameState.reefs[n - 1]["slots"]:
+				att += GameState.coral_attraction(slot)
+			var gain := 0.1 * att * _attraction_value()
+			var payback := price / maxf(gain, 1e-9)
+			# Plataformas llenas: también vale la pena por las 2 plataformas nuevas.
+			if _free_platforms() <= 0 and price < 0.1 * GameState.money:
+				payback = minf(payback, PATIENCE * 0.5)
+			if payback < best_payback:
+				best_payback = payback
+				best = n
+		if best < 0 or best_payback >= PATIENCE:
+			return
+		GameState.upgrade_room(best)
+
+
+func _buy_marketing() -> void:
+	for attempt in 5:
+		var price := GameState.marketing_price()
+		if price > GameState.money:
+			return
+		var gain := _gross_income() * GameState.econ("marketing_bonus_per_level") / GameState.marketing_multiplier()
+		if price / maxf(gain, 1e-9) >= PATIENCE:
+			return
+		GameState.buy_marketing()
 
 
 ## Atascado (producción hundida por exceso y sin dinero para equipos): recicla el coral que más
@@ -143,7 +196,7 @@ func _fire() -> void:
 		StaffLogic.fire(int(worst["id"]))
 
 
-func _accept_groups() -> void:
+func accept_groups() -> void:
 	while GameState.active_groups.size() < GameState.group_slots():
 		var best := -1
 		var best_pay := 0.0
@@ -413,7 +466,7 @@ func _hire() -> void:
 			continue
 		var cand := _cheapest_candidate(role)
 		var budget := GameState.econ("staff_target_ratio") * _gross_income()
-		if GameState.salaries_per_minute() + float(cand["salary"]) > budget:
+		if GameState.salaries_per_minute() + _salary(cand) > budget:
 			continue
 		if GameState.money >= StaffLogic.hire_cost(cand) * 2.0:
 			StaffLogic.hire(cand)
@@ -422,9 +475,13 @@ func _hire() -> void:
 func _cheapest_candidate(role: String) -> Dictionary:
 	var best: Dictionary = {}
 	for c: Dictionary in StaffLogic.get_candidates(role):
-		if best.is_empty() or float(c["salary"]) < float(best["salary"]):
+		if best.is_empty() or _salary(c) < _salary(best):
 			best = c
 	return best
+
+
+func _salary(c: Dictionary) -> float:
+	return StaffLogic.salary_for(str(c["role"]), int(c["rank"]), str(c["trait"]))
 
 
 func _buy_upgrades() -> void:

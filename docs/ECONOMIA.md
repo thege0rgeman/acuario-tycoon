@@ -360,3 +360,43 @@ Espera más larga: A 11,6 días (sala 13); B 8 días (sala 13). Buen jugador en 
 **Hallazgo principal:** hacia el día 33-35 el bot ya tiene todo lo comprable (corales T6 en arrecifes casi al máximo): el
 Atractivo se estanca en ~2 M/s y el ingreso en 60-110 M/min (10-17 B por día de juego realista). A partir de ahí solo se
 puede alargar con precios (esperar sin nada que comprar) o con contenido nuevo que absorba dinero.
+
+## 18. PROPUESTA (2ª ronda, pendiente del visto bueno de Jordi): decisiones sobre §17
+
+Rama `propuesta-calendario`. Decisiones de Jordi sobre la propuesta §17, metidas en la simulación (la UI completa de
+niveles de sala y marketing es de la Fase 4b; el prestigio, de una fase propia después de la 4b).
+
+| Cambio | Dónde | Valor |
+|---|---|---|
+| Esperas entre salas | `tests/sim_calendar.gd` | máximo 5 días hasta la sala 10; **7 días desde la sala 10** (calendario A) |
+| Niveles de sala | `rooms.json` `room_levels` | 4 niveles por sala (el 1 al abrirla). Cada nivel: **+10 % Atractivo de los corales de esa sala** y **+2 plataformas de equipos**. El bonus de Atractivo no paga mantenimiento |
+| Precio de un nivel de sala | `rooms.json` `room_levels` | 500 $ × 3,2^(sala − 1) × [1 · 2,5 · 6] para los niveles 2 · 3 · 4 (sala 1: 500 / 1.250 / 3.000; sala 15: 5,9 B / 15 B / 35 B) |
+| Coral T6 | `corals.json` | se desbloquea en la **sala 13** (antes 12). Los equipos T6 siguen en la 12 |
+| Campaña de marketing | `economy.json` `marketing_*` | mejora infinita: **+2 % visitantes** (taquilla y pago de grupos) por nivel; precio 1.000 $ × **1,5^nivel** |
+| Sueldos | `staff.json` | sueldo base (rango 1) = **1,5 % del ingreso bruto medio de la última hora** (media móvil, se ajusta poco a poco; mínimo 25 $/min). Sin saltos de etapa. Roles, rangos y rasgos multiplican igual que antes. Contratar = 30 × sueldo actual. `stage_salaries` solo escala ya los precios del taller |
+| Equipos | `equipment.json` | precio por unidad de capacidad **×2,5 por tier**: 10 · 25 · 62,5 · 156 · 391 · 977 $/unidad (T1 de Luz) |
+| Límite offline (supuesto) | `tests/sim_calendar.gd` | 30 min; **1 h desde la sala 6** y **2 h desde la sala 10** (lo dará la investigación en la Fase 4b) |
+
+Bot: sube un nivel de sala si el +10 % de Atractivo de esa sala se amortiza en < 45 min (o si tiene las plataformas llenas
+y el nivel cuesta < 10 % de su dinero); compra marketing si el +2 % de ingreso bruto se amortiza en < 45 min; nada de esto
+mientras ahorra para la siguiente sala.
+
+### Prestigio "Nueva expedición" (diseño propuesto; amplía §16)
+
+- **Desbloqueo:** al abrir la **sala 12** (opcional; se puede seguir hasta la 15).
+- **Perlas negras** al reiniciar = ⌊ escala × √(dinero total ganado en la partida / 10⁹) ⌋ (crecimiento lento: ganar 4× más da 2× perlas).
+  Las perlas sobrantes se guardan para la siguiente expedición.
+- **Se reinicia:** salas, corales, equipos, empleados, dinero, marketing. **Se conserva:** el árbol, la enciclopedia y los logros.
+- **Cada expedición, en un océano distinto** (ártico, tropical, abisal…; ver §16).
+- **Árbol** (`data/prestige.json`, propuesta): 5 ramas × 6 nodos; coste de los nodos de una rama 2 · 4 · 7 · 11 · 16 · 22 perlas (62 por rama, 310 en total).
+
+| Rama | Nodos (en orden) |
+|---|---|
+| Marea | +1 h offline · empezar con 2.000 $ · empezar con la sala 2 abierta · +1 h offline · empezar con 50.000 $ · +1 h offline |
+| Visitantes | +5 % pago de grupos · Autoaceptar desde el inicio · +5 % taquilla · +1 ranura de grupo · +5 % pago de grupos · +5 % taquilla |
+| Corales | +5 % Atractivo (× 6) |
+| Infraestructura | +5 % capacidad de equipos · +1 plataforma por sala · +5 % capacidad · +1 plataforma por sala · +5 % capacidad · +5 % capacidad |
+| Personal | −5 % sueldos (× 6) |
+
+- **Objetivo de duración:** 1.ª partida ~7 semanas, 2.ª ~4, 3.ª ~3.
+- En la simulación (`-- --expeditions=2`) el bot gasta las perlas comprando siempre el nodo más barato disponible.

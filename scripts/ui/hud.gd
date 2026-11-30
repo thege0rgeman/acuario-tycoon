@@ -7,6 +7,7 @@ signal equipment_selected(type_id: String)
 signal move_requested(equipment_index: int)
 signal placement_cancelled
 
+const DataLoader = preload("res://scripts/core/data_loader.gd")
 const UI = preload("res://scripts/ui/ui_kit.gd")
 const COLOR_WARN := UI.COLOR_WARN
 const COLOR_GOOD := UI.COLOR_ACCENT
@@ -56,7 +57,7 @@ func _ready() -> void:
 		toast("¡Sala abierta: %s!
 %s" % [room["name"], room.get("unlocks_text", "")], COLOR_GOOD, 3.5))
 	Events.stage_changed.connect(func(_old: int, new_stage: int) -> void:
-		if not GameState.staff.is_empty():
+		if not GameState.staff.is_empty() and not DataLoader.staff_settings().has("salary_income_share"):
 			toast("Etapa %d: los sueldos suben a %s $/min" % [new_stage, UI.fmt(GameState.salaries_per_minute())], UI.COLOR_MONEY, 4.0))
 	Events.workshop_unlocked.connect(func() -> void: toast("¡Nuevo: Taller! (INSTALACIONES)", COLOR_GOOD, 3.5))
 	next_room_card.gui_input.connect(func(ev: InputEvent) -> void:

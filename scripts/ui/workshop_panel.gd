@@ -168,7 +168,7 @@ func _candidate_card(c: Dictionary) -> Control:
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.add_child(UI.label("%s · %s" % [c["name"], _stars(int(c["rank"]))], &"", UI.COLOR_TEXT, true))
 	info.add_child(UI.label(_trait_text(str(c["trait"])), &"DimLabel", UI.COLOR_DIM, true))
-	info.add_child(UI.label("Sueldo %s $/min" % UI.fmt(float(c["salary"])), &"DimLabel", UI.COLOR_MONEY, true))
+	info.add_child(UI.label("Sueldo %s $/min" % UI.fmt(StaffLogic.salary_for(str(c["role"]), int(c["rank"]), str(c["trait"]))), &"DimLabel", UI.COLOR_MONEY, true))
 	row.add_child(info)
 	var cost := StaffLogic.hire_cost(c)
 	var buy := VBoxContainer.new()

@@ -1,5 +1,5 @@
 {
-	"_fuente": "docs/ECONOMIA.md §7, §14 y §15",
+	"_fuente": "docs/ECONOMIA.md §7, §14 y §15. PROPUESTA §18: sueldo base (rango 1) = salary_income_share x ingreso bruto medio (media móvil de salary_average_seconds), mínimo min_salary. stage_salaries solo escala el taller.",
 	"settings": {
 		"stage_salaries": [
 			25,
@@ -32,7 +32,10 @@
 			14,
 			17
 		],
-		"workshop_unlock_corals": 4
+		"workshop_unlock_corals": 4,
+		"salary_income_share": 0.015,
+		"salary_average_seconds": 3600,
+		"min_salary": 25
 	},
 	"roles": [
 		{

@@ -48,6 +48,17 @@ var rng := RandomNumberGenerator.new()
 var workshop_unlocked: bool = false
 var workshop_seen: bool = false
 
+## PROPUESTA §18: nivel de cada sala abierta (índice N-1), Campaña de marketing,
+## sueldo base (rango 1, media móvil del ingreso bruto) y dinero total ganado en la partida.
+var room_levels: Array = [1]
+var marketing_level: int = 0
+var salary_base: float = 0.0
+var total_earned: float = 0.0
+## Ventajas permanentes de las expediciones (prestigio, §16/§18). No se reinician con reset().
+## Claves: attraction, ticket, group_payment, salary (fracciones), capacity, group_slots,
+## platforms_per_room, start_rooms, start_money. Provisional: la fase de prestigio las guardará.
+var perks: Dictionary = {}
+
 ## Caché de cálculos derivados durante un tick (Economy la activa). Fuera de un tick
 ## no se usa, así que modificar el estado a mano (tests, UI) nunca deja valores viejos.
 var _cache_on: bool = false
@@ -72,13 +83,25 @@ func reset() -> void:
 	workshop = {}
 	candidates = {}
 	rooms_open = 1
+	room_levels = [1]
+	marketing_level = 0
+	salary_base = StaffLogic.min_salary()
+	total_earned = 0.0
+	money += perk("start_money")
 	last_stage = stage()
 	offers = []
 	renew_cooldown = 0.0
 	refill_offers()
 	workshop_unlocked = false
 	workshop_seen = false
+	for i in int(perk("start_rooms")):
+		_open_next_room()
 	_emit_all()
+
+
+## Valor de una ventaja de prestigio (0 si no la hay).
+func perk(key: String) -> float:
+	return float(perks.get(key, 0.0))
 
 
 func begin_cache() -> void:
@@ -114,6 +137,8 @@ func econ(key: String) -> float:
 
 func add_money(amount: float) -> void:
 	money += amount
+	if amount > 0.0:
+		total_earned += amount
 	Events.money_changed.emit(money)
 
 
@@ -183,17 +208,78 @@ func next_room_progress() -> float:
 func open_room() -> bool:
 	if room_lock_reason() != "":
 		return false
+	spend_money(float(room_data(next_room())["price"]))
+	_open_next_room()
+	return true
+
+
+func _open_next_room() -> void:
 	var n := next_room()
 	var room := room_data(n)
-	spend_money(float(room["price"]))
 	rooms_open = n
+	room_levels.append(1)
 	var cell: Array = room["reef_cell"]
 	reefs.append(_new_reef(DataLoader.room_reef_type(), Vector2i(int(cell[0]), int(cell[1]))))
 	invalidate_cache()
 	Events.room_opened.emit(n)
 	check_stage()
 	refill_offers()
+
+
+# --- Niveles de sala (PROPUESTA §18; la UI completa llega en la Fase 4b) ------------
+
+func room_level(room_number: int) -> int:
+	return int(room_levels[room_number - 1]) if room_number >= 1 and room_number <= room_levels.size() else 0
+
+
+## Precio del siguiente nivel de la sala, o -1 si está al máximo (o no está abierta).
+func room_level_price(room_number: int) -> float:
+	var cfg := DataLoader.room_levels_config()
+	var level := room_level(room_number)
+	if level <= 0 or level >= int(cfg.get("max_level", 1)):
+		return -1.0
+	var mults: Array = cfg.get("level_multipliers", [1])
+	return float(cfg["base_price"]) * pow(float(cfg["growth"]), room_number - 1) * float(mults[mini(level - 1, mults.size() - 1)])
+
+
+func upgrade_room(room_number: int) -> bool:
+	var price := room_level_price(room_number)
+	if price < 0.0 or not spend_money(price):
+		return false
+	room_levels[room_number - 1] = room_level(room_number) + 1
+	invalidate_cache()
+	Events.room_opened.emit(rooms_open)  # refresca paneles (plataformas, Atractivo)
 	return true
+
+
+## Multiplicador de Atractivo de los corales de una sala (+10 % por nivel por encima del 1).
+func room_attraction_multiplier(room_number: int) -> float:
+	var cfg := DataLoader.room_levels_config()
+	return 1.0 + float(cfg.get("attraction_bonus_per_level", 0.0)) * maxi(0, room_level(room_number) - 1)
+
+
+# --- Campaña de marketing (PROPUESTA §18): mejora infinita -------------------------
+
+func marketing_price() -> float:
+	return econ("marketing_base_price") * pow(econ("marketing_price_growth"), marketing_level)
+
+
+func buy_marketing() -> bool:
+	if not spend_money(marketing_price()):
+		return false
+	marketing_level += 1
+	invalidate_cache()
+	return true
+
+
+## Multiplicador de visitantes (taquilla y pago de grupos).
+func marketing_multiplier() -> float:
+	return 1.0 + econ("marketing_bonus_per_level") * marketing_level
+
+
+## Ingreso bruto por minuto (taquilla + ritmo de pago de los grupos activos).
+func gross_income_per_minute() -> float:
+	return ticket_income_per_minute() + group_income_per_minute()
 
 
 ## Suma de un efecto de las salas abiertas (p. ej. "group_slots", "ticket", "water_capacity").
@@ -421,9 +507,10 @@ func upgrade_reef(reef_index: int) -> bool:
 ## (La Cámara de descompresión no ocupa plataforma.)
 func equipment_platforms() -> int:
 	var total := 0
+	var per_level := int(DataLoader.room_levels_config().get("platforms_per_level", 0))
 	for i in rooms_open:
-		total += int(room_data(i + 1).get("equipment_platforms", 999))
-	return total
+		total += int(room_data(i + 1).get("equipment_platforms", 999)) + per_level * maxi(0, room_level(i + 1) - 1)
+	return total + int(perk("platforms_per_room")) * rooms_open
 
 
 func platforms_used() -> int:
@@ -531,7 +618,7 @@ func coral_attraction(slot: Dictionary, production_mult: float = -1.0) -> float:
 	if production_mult < 0.0:
 		production_mult = production_multiplier()
 	var base := float(DataLoader.corals()[slot["coral"]]["attraction_per_second"])
-	return base * health_output(float(slot["health"])) * production_mult
+	return base * health_output(float(slot["health"])) * production_mult * (1.0 + perk("attraction"))
 
 
 ## Atractivo/s total que generan los corales construidos (con salud y penalizaciones).
@@ -541,9 +628,10 @@ func attraction_capacity() -> float:
 		return c
 	var mult := production_multiplier()
 	var total := 0.0
-	for reef: Dictionary in reefs:
-		for slot: Dictionary in reef["slots"]:
-			total += coral_attraction(slot, mult)
+	for r in reefs.size():
+		var room_mult := room_attraction_multiplier(r + 1)
+		for slot: Dictionary in reefs[r]["slots"]:
+			total += coral_attraction(slot, mult) * room_mult
 	return _store("att_cap", total)
 
 
@@ -719,6 +807,7 @@ func resource_capacity(resource: String) -> float:
 		var data: Dictionary = DataLoader.equipment_types()[e["type"]]
 		if data["resource"] == resource:
 			total += float(data["capacity"]) * health_output(float(e["health"]))
+	total *= 1.0 + perk("capacity")
 	if resource == "water":
 		total *= 1.0 + room_effect("water_capacity")
 	elif resource == "electricity":
@@ -760,7 +849,7 @@ func production_multiplier() -> float:
 func ticket_income_per_minute() -> float:
 	var reserved := minf(attraction_used(), attraction_capacity())
 	var ticketed := attraction_free() + reserved * econ("group_ticket_share")
-	return ticketed * econ("R") * econ("ticket_ratio") * (1.0 + room_effect("ticket"))
+	return ticketed * econ("R") * econ("ticket_ratio") * (1.0 + room_effect("ticket") + perk("ticket")) * marketing_multiplier()
 
 
 ## Mantenimiento de un tipo de coral sano (para la tarjeta de CONSTRUIR).
@@ -828,7 +917,7 @@ func base_group_payment(group_id: String) -> float:
 
 ## Pago real al terminar: el base más el bonus de Guías y rasgos de la plantilla.
 func group_payment(group_id: String) -> float:
-	return base_group_payment(group_id) * (1.0 + staff_group_bonus() + room_effect("group_payment"))
+	return base_group_payment(group_id) * (1.0 + staff_group_bonus() + room_effect("group_payment") + perk("group_payment")) * marketing_multiplier()
 
 
 ## Bonus al pago de los grupos de los empleados que no están descansando (Guía +15 %, Carismático +5 %).
@@ -885,7 +974,7 @@ func buy_upgrade(upgrade_id: String) -> bool:
 
 
 func group_slots() -> int:
-	return int(DataLoader.visitor_settings().get("group_slots", 1)) + int(room_effect("group_slots"))
+	return int(DataLoader.visitor_settings().get("group_slots", 1)) + int(room_effect("group_slots")) + int(perk("group_slots"))
 
 
 # --- Ofertas de grupos (§15) -----------------------------------------------------
@@ -1003,6 +1092,10 @@ func to_dict() -> Dictionary:
 		"next_staff_id": next_staff_id,
 		"workshop": workshop.duplicate(),
 		"rooms_open": rooms_open,
+		"room_levels": room_levels.duplicate(),
+		"marketing_level": marketing_level,
+		"salary_base": salary_base,
+		"total_earned": total_earned,
 		"last_stage": last_stage,
 		"offers": offers.duplicate(),
 		"renew_cooldown": renew_cooldown,
@@ -1055,6 +1148,14 @@ func from_dict(d: Dictionary) -> void:
 		if DataLoader.workshop_upgrades().has(id):
 			workshop[id] = clampi(int(saved_workshop[id]), 0, int(DataLoader.workshop_upgrades()[id]["max_rank"]))
 	rooms_open = clampi(int(d.get("rooms_open", 1)), 1, room_count())
+	room_levels = []
+	var saved_levels: Array = d.get("room_levels", [])
+	var max_level := int(DataLoader.room_levels_config().get("max_level", 1))
+	for i in rooms_open:
+		room_levels.append(clampi(int(saved_levels[i]) if i < saved_levels.size() else 1, 1, max_level))
+	marketing_level = maxi(0, int(d.get("marketing_level", 0)))
+	salary_base = maxf(StaffLogic.min_salary(), float(d.get("salary_base", 0.0)))
+	total_earned = float(d.get("total_earned", 0.0))
 	last_stage = int(d.get("last_stage", stage()))
 	offers = []
 	for id in d.get("offers", []):

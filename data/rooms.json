@@ -165,7 +165,7 @@
 			"price": 180000000,
 			"min_attraction": 92000,
 			"effects": {},
-			"unlocks_text": "Coral T6, equipos T6 (bioluminiscencia)",
+			"unlocks_text": "Equipos T6 (bioluminiscencia). PROPUESTA §18: el coral T6 pasa a la sala 13",
 			"reef_cell": [
 				22,
 				14
@@ -180,7 +180,7 @@
 			"effects": {
 				"group_payment": 0.1
 			},
-			"unlocks_text": "+10 % pago de grupos",
+			"unlocks_text": "Coral T6 (PROPUESTA §18), +10 % pago de grupos",
 			"reef_cell": [
 				14,
 				22
@@ -215,5 +215,18 @@
 			],
 			"equipment_platforms": 6
 		}
-	]
+	],
+	"room_levels": {
+		"_nota": "PROPUESTA §18. Nivel 1 al abrir; niveles 2-4 se compran. Precio del nivel L de la sala n = base_price x growth^(n-1) x level_multipliers[L-2].",
+		"max_level": 4,
+		"base_price": 500,
+		"growth": 3.2,
+		"level_multipliers": [
+			1,
+			2.5,
+			6
+		],
+		"attraction_bonus_per_level": 0.1,
+		"platforms_per_level": 2
+	}
 }

@@ -59,6 +59,11 @@ static func rooms() -> Array:
 	return load_json(ROOMS).get("rooms", [])
 
 
+## Niveles de sala (PROPUESTA §18).
+static func room_levels_config() -> Dictionary:
+	return load_json(ROOMS).get("room_levels", {"max_level": 1})
+
+
 static func room_reef_type() -> String:
 	return str(load_json(ROOMS).get("reef_type", "arrecife_basico"))
 

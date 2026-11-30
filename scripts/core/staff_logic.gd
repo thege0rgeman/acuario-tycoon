@@ -44,14 +44,35 @@ static func stage_factor() -> float:
 	return now / base if base > 0.0 else 1.0
 
 
-## Sueldo actual de un empleado: se recalcula con la etapa (§15).
+## PROPUESTA §18: sueldo base (rango 1) = salary_income_share x ingreso bruto medio de la
+## última hora (media móvil), nunca por debajo de min_salary. Sin saltos por etapa.
+static func min_salary() -> float:
+	return _s("min_salary") if settings().has("min_salary") else 25.0
+
+
+## Acerca poco a poco el sueldo base al objetivo (lo llama Economy cada tick).
+static func update_salary_base(dt: float) -> void:
+	if not settings().has("salary_income_share"):
+		return
+	var target := maxf(min_salary(), _s("salary_income_share") * GameState.gross_income_per_minute())
+	var k := clampf(dt / maxf(1.0, _s("salary_average_seconds")), 0.0, 1.0)
+	GameState.salary_base = maxf(min_salary(), GameState.salary_base + (target - GameState.salary_base) * k)
+
+
+static func base_salary() -> float:
+	if settings().has("salary_income_share"):
+		return maxf(min_salary(), GameState.salary_base)
+	var stages: Array = settings().get("stage_salaries", [25])
+	return float(stages[clampi(current_stage() - 1, 0, stages.size() - 1)])
+
+
+## Sueldo actual de un empleado: se recalcula con el sueldo base.
 static func employee_salary(e: Dictionary) -> float:
 	return salary_for(str(e["role"]), int(e["rank"]), str(e.get("trait", "")))
 
 
 static func salary_for(role_id: String, rank: int, trait_id: String) -> float:
-	var stages: Array = settings().get("stage_salaries", [25])
-	var base := float(stages[clampi(current_stage() - 1, 0, stages.size() - 1)])
+	var base := base_salary() * (1.0 - GameState.perk("salary"))
 	var role: Dictionary = DataLoader.staff_roles()[role_id]
 	var tr: Dictionary = DataLoader.staff_traits().get(trait_id, {})
 	return base * float(role.get("salary_multiplier", 1.0)) \
@@ -59,7 +80,7 @@ static func salary_for(role_id: String, rank: int, trait_id: String) -> float:
 
 
 static func hire_cost(candidate: Dictionary) -> float:
-	return float(candidate["salary"]) * _s("hire_cost_salary_multiplier")
+	return salary_for(str(candidate["role"]), int(candidate["rank"]), str(candidate["trait"])) * _s("hire_cost_salary_multiplier")
 
 
 ## Crea un candidato. rank <= 0 y trait_id == "?" -> aleatorios.

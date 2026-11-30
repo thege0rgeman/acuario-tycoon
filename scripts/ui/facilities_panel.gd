@@ -2,15 +2,21 @@ extends VBoxContainer
 ## Pestaña INSTALACIONES, con dos sub-pestañas:
 ##   Equipos: Luz, Agua y Electricidad. "Colocar" emite `equipment_selected`.
 ##   Taller: empleados, contratar, Cámara de descompresión y mejoras (workshop_panel.gd).
+##     Oculto hasta GameState.workshop_unlocked; muestra "¡Nuevo!" hasta que se abre.
+##   Departamentos: las 15 salas (rooms_panel.gd).
 
 signal equipment_selected(type_id: String)
 
 const DataLoader = preload("res://scripts/core/data_loader.gd")
 const UI = preload("res://scripts/ui/ui_kit.gd")
 const WorkshopPanel = preload("res://scripts/ui/workshop_panel.gd")
+const RoomsPanel = preload("res://scripts/ui/rooms_panel.gd")
+const SUB_TABS := ["Equipos", "Taller", "Departamentos"]
 const SECTIONS := [["light", "Luz"], ["water", "Calidad del agua"], ["electricity", "Electricidad"]]
 
 var _buttons: Dictionary = {}  # type_id -> Button
+var _locks: Dictionary = {}  # type_id -> Label
+var _rooms: VBoxContainer
 var _equip_box: VBoxContainer
 var _workshop: VBoxContainer
 var _sub_tabs: Array[Button] = []
@@ -20,9 +26,10 @@ func _ready() -> void:
 	add_theme_constant_override("separation", 20)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 12)
-	for i in 2:
+	for i in SUB_TABS.size():
 		var b := Button.new()
-		b.text = ["Equipos", "Taller"][i]
+		b.text = SUB_TABS[i]
+		b.clip_text = true
 		b.toggle_mode = true
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size = Vector2(0, 100)
@@ -36,18 +43,36 @@ func _ready() -> void:
 	_workshop = WorkshopPanel.new()
 	_workshop.chamber_selected.connect(func() -> void: equipment_selected.emit("camara_descompresion"))
 	add_child(_workshop)
+	_rooms = RoomsPanel.new()
+	add_child(_rooms)
 	_build_equipment()
 	show_sub_tab(0)
 	Events.money_changed.connect(func(_v: float) -> void: _refresh())
+	Events.room_opened.connect(func(_n: int) -> void: _refresh())
+	Events.workshop_unlocked.connect(_refresh_tabs)
+	Events.game_loaded.connect(_refresh_tabs)
 	_refresh()
+	_refresh_tabs()
 
 
 func show_sub_tab(index: int) -> void:
 	_equip_box.visible = index == 0
 	_workshop.visible = index == 1
+	_rooms.visible = index == 2
+	if index == 1:
+		GameState.workshop_seen = true
 	for i in _sub_tabs.size():
 		_sub_tabs[i].set_pressed_no_signal(i == index)
 		_sub_tabs[i].theme_type_variation = &"" if i == index else &"SecondaryButton"
+	_refresh_tabs()
+
+
+## El Taller no aparece hasta que se desbloquea; mientras no se ha visto, lleva "¡Nuevo!".
+func _refresh_tabs() -> void:
+	_sub_tabs[1].visible = GameState.workshop_unlocked
+	_sub_tabs[1].text = "Taller" if GameState.workshop_seen else "¡Nuevo! Taller"
+	if not GameState.workshop_unlocked and _workshop.visible:
+		show_sub_tab(0)
 
 
 func _build_equipment() -> void:
@@ -82,6 +107,9 @@ func _make_card(type_id: String, data: Dictionary, settings: Dictionary) -> Cont
 		_:
 			usage = "Alimenta focos y filtros"
 	info.add_child(UI.label(usage, &"DimLabel", UI.COLOR_DIM, true))
+	var lock := UI.label(UI.room_lock_text(int(data.get("unlock_room", 1))), &"DimLabel", UI.COLOR_WARN, true)
+	info.add_child(lock)
+	_locks[type_id] = lock
 	row.add_child(info)
 
 	var buy := VBoxContainer.new()
@@ -99,5 +127,7 @@ func _make_card(type_id: String, data: Dictionary, settings: Dictionary) -> Cont
 
 func _refresh() -> void:
 	for type_id: String in _buttons:
-		var price := float(DataLoader.equipment_types()[type_id]["price"])
-		(_buttons[type_id] as Button).disabled = not GameState.can_afford(price)
+		var data: Dictionary = DataLoader.equipment_types()[type_id]
+		var unlocked := GameState.is_unlocked(data)
+		(_buttons[type_id] as Button).disabled = not unlocked or not GameState.can_afford(float(data["price"]))
+		(_locks[type_id] as Label).visible = not unlocked

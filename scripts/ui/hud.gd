@@ -31,6 +31,9 @@ const RESOURCE_NAMES := {"light": "Luz", "water": "Agua", "electricity": "Electr
 @onready var placement_label: Label = %PlacementLabel
 @onready var toast_label: Label = %Toast
 @onready var info_popup: PanelContainer = %InfoPopup
+@onready var next_room_card: PanelContainer = %NextRoomCard
+@onready var next_room_label: Label = %NextRoomLabel
+@onready var next_room_bar: ProgressBar = %NextRoomBar
 
 var current_tab: int = -1
 var _toast_tween: Tween
@@ -45,7 +48,21 @@ func _ready() -> void:
 	Events.sim_tick.connect(func(_dt: float) -> void: _refresh_infra())
 	Events.maintenance_done.connect(_refresh_infra)
 	Events.equipment_changed.connect(_refresh_infra)
+	Events.money_changed.connect(func(_v: float) -> void: _refresh_next_room())
+	Events.room_opened.connect(func(_n: int) -> void: _refresh_infra())
 	Events.group_finished.connect(func(_id: String, payment: float) -> void: toast("Visita terminada: +$ " + UI.fmt(payment), COLOR_GOOD))
+	Events.room_opened.connect(func(n: int) -> void:
+		var room := GameState.room_data(n)
+		toast("¡Sala abierta: %s!
+%s" % [room["name"], room.get("unlocks_text", "")], COLOR_GOOD, 3.5))
+	Events.stage_changed.connect(func(_old: int, new_stage: int) -> void:
+		if not GameState.staff.is_empty():
+			toast("Etapa %d: los sueldos suben a %s $/min" % [new_stage, UI.fmt(GameState.salaries_per_minute())], UI.COLOR_MONEY, 4.0))
+	Events.workshop_unlocked.connect(func() -> void: toast("¡Nuevo: Taller! (INSTALACIONES)", COLOR_GOOD, 3.5))
+	next_room_card.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed:
+			open_tab(3)
+			%FacilitiesPage.show_sub_tab(2))
 	_on_money_changed(GameState.money)
 	science_label.text = "PC " + UI.fmt(GameState.science)
 	popularity_label.text = "★ " + UI.fmt(GameState.popularity)
@@ -115,7 +132,7 @@ func hide_info() -> void:
 
 
 ## Mensaje breve en pantalla que se desvanece solo.
-func toast(text: String, color: Color = UI.COLOR_TEXT) -> void:
+func toast(text: String, color: Color = UI.COLOR_TEXT, seconds: float = 1.6) -> void:
 	toast_label.text = text
 	toast_label.add_theme_color_override("font_color", color)
 	toast_label.modulate.a = 1.0
@@ -123,7 +140,7 @@ func toast(text: String, color: Color = UI.COLOR_TEXT) -> void:
 	if _toast_tween:
 		_toast_tween.kill()
 	_toast_tween = create_tween()
-	_toast_tween.tween_interval(1.6)
+	_toast_tween.tween_interval(seconds)
 	_toast_tween.tween_property(toast_label, "modulate:a", 0.0, 0.6)
 
 
@@ -168,6 +185,18 @@ func _refresh_infra() -> void:
 	net_label.text = "%s%s/min" % ["+" if net >= 0.0 else "-", UI.fmt(absf(net))]
 	net_label.add_theme_color_override("font_color", UI.COLOR_POSITIVE if net >= 0.0 else UI.COLOR_WARN)
 	_refresh_alerts()
+	_refresh_next_room()
+
+
+## Tarjeta "Siguiente sala: X · 63 %" (arriba a la izquierda).
+func _refresh_next_room() -> void:
+	var n := GameState.next_room()
+	next_room_card.visible = n > 0
+	if n < 0:
+		return
+	var p := GameState.next_room_progress()
+	next_room_label.text = "Siguiente sala: %s · %d %%" % [GameState.room_data(n)["name"], int(floor(p * 100.0))]
+	next_room_bar.value = p
 
 
 func _set_infra(key: String, used: float, cap: float) -> void:
@@ -207,6 +236,8 @@ func _refresh_alerts() -> void:
 ## El panel ocupa el hueco entre la barra superior y la zona inferior.
 func _fit_panel() -> void:
 	panel.offset_top = top_bar.size.y + 12.0
+	next_room_card.offset_top = top_bar.size.y + 16.0
+	next_room_card.offset_bottom = next_room_card.offset_top + 90.0
 	panel.offset_bottom = -bottom.size.y
-	toast_label.offset_top = top_bar.size.y + 30.0
+	toast_label.offset_top = top_bar.size.y + 130.0
 	toast_label.offset_bottom = toast_label.offset_top + 70.0

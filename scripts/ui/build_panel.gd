@@ -7,6 +7,7 @@ const DataLoader = preload("res://scripts/core/data_loader.gd")
 const UI = preload("res://scripts/ui/ui_kit.gd")
 
 var _buttons: Dictionary = {}  # coral_id -> Button
+var _locks: Dictionary = {}  # coral_id -> Label "Requiere sala N"
 
 
 func _ready() -> void:
@@ -14,6 +15,8 @@ func _ready() -> void:
 	for coral_id: String in DataLoader.corals():
 		add_child(_make_card(coral_id, DataLoader.corals()[coral_id]))
 	Events.money_changed.connect(func(_v: float) -> void: _refresh())
+	Events.room_opened.connect(func(_n: int) -> void: _refresh())
+	Events.game_loaded.connect(_refresh)
 	_refresh()
 
 
@@ -32,6 +35,9 @@ func _make_card(coral_id: String, coral: Dictionary) -> Control:
 	var ticket := float(coral["attraction_per_second"]) * GameState.econ("R") * GameState.econ("ticket_ratio")
 	info.add_child(UI.label("Taquilla hasta +$ %s/min" % UI.fmt(ticket), &"", UI.COLOR_MONEY, true))
 	info.add_child(UI.label("Construcción %s · Mant. %s/min" % [UI.fmt_time(float(coral["build_seconds"])), UI.fmt(GameState.coral_upkeep_per_minute(coral_id))], &"DimLabel", UI.COLOR_DIM, true))
+	var lock := UI.label(UI.room_lock_text(int(coral.get("unlock_room", 1))), &"DimLabel", UI.COLOR_WARN, true)
+	info.add_child(lock)
+	_locks[coral_id] = lock
 	row.add_child(info)
 
 	var buy := VBoxContainer.new()
@@ -49,5 +55,7 @@ func _make_card(coral_id: String, coral: Dictionary) -> Control:
 
 func _refresh() -> void:
 	for coral_id: String in _buttons:
-		var price := float(DataLoader.corals()[coral_id]["price"])
-		(_buttons[coral_id] as Button).disabled = not GameState.can_afford(price)
+		var coral: Dictionary = DataLoader.corals()[coral_id]
+		var unlocked := GameState.is_unlocked(coral)
+		(_buttons[coral_id] as Button).disabled = not unlocked or not GameState.can_afford(float(coral["price"]))
+		(_locks[coral_id] as Label).visible = not unlocked

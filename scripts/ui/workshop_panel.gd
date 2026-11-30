@@ -83,7 +83,7 @@ func _employee_card(e: Dictionary) -> Control:
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.add_child(UI.label(str(e["name"]), &"TitleLabel", UI.COLOR_TEXT, true))
-	info.add_child(UI.label("%s · %s · %s $/min" % [role["name"], _stars(int(e["rank"])), UI.fmt(float(e["salary"]))], &"", UI.COLOR_ACCENT, true))
+	info.add_child(UI.label("%s · %s · %s $/min" % [role["name"], _stars(int(e["rank"])), UI.fmt(StaffLogic.employee_salary(e))], &"", UI.COLOR_ACCENT, true))
 	info.add_child(UI.label(_trait_text(str(e["trait"])), &"DimLabel", UI.COLOR_DIM, true))
 	var state := UI.label("", &"")
 	info.add_child(state)

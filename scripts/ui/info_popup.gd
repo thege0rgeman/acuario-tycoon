@@ -1,6 +1,6 @@
 extends PanelContainer
 ## Ventana con el estado de un coral o un equipo: salud, producción, consumo
-## y botones Mantenimiento / Mover / Cerrar. Se actualiza en cada tick.
+## y botones Mantenimiento / Mover / Reciclar o Vender / Cerrar. Se actualiza en cada tick.
 
 signal move_requested(equipment_index: int)
 
@@ -21,6 +21,7 @@ var _health_bar: ProgressBar
 var _details: Label
 var _maintain: Button
 var _move: Button
+var _remove: Button  # Reciclar (coral) o Vender (equipo)
 
 
 func _ready() -> void:
@@ -40,27 +41,23 @@ func _ready() -> void:
 	_details = UI.label("", &"DimLabel", UI.COLOR_DIM, true)
 	box.add_child(_details)
 
-	var buttons := HBoxContainer.new()
-	buttons.add_theme_constant_override("separation", 16)
 	_maintain = Button.new()
-	_maintain.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_maintain.custom_minimum_size = Vector2(0, 110)
 	_maintain.pressed.connect(_on_maintain)
-	_move = Button.new()
-	_move.text = "Mover"
-	_move.theme_type_variation = &"SecondaryButton"
-	_move.custom_minimum_size = Vector2(200, 110)
+	box.add_child(_maintain)
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 16)
+	_move = _secondary("Mover")
 	_move.pressed.connect(func() -> void:
 		var i := _index
 		close()
 		move_requested.emit(i))
-	var close_button := Button.new()
-	close_button.text = "Cerrar"
-	close_button.theme_type_variation = &"SecondaryButton"
-	close_button.custom_minimum_size = Vector2(200, 110)
+	_remove = _secondary("")
+	_remove.pressed.connect(_on_remove)
+	var close_button := _secondary("Cerrar")
 	close_button.pressed.connect(close)
-	buttons.add_child(_maintain)
 	buttons.add_child(_move)
+	buttons.add_child(_remove)
 	buttons.add_child(close_button)
 	box.add_child(buttons)
 
@@ -97,6 +94,24 @@ func close() -> void:
 	visible = false
 
 
+func _secondary(text: String) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.theme_type_variation = &"SecondaryButton"
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(0, 110)
+	b.clip_text = true
+	return b
+
+
+func _on_remove() -> void:
+	if _kind == "coral":
+		GameState.recycle_coral(_reef, _slot)
+	elif _kind == "equipment":
+		GameState.sell_equipment(_index)
+	close()
+
+
 func _on_maintain() -> void:
 	var ok := GameState.maintain_coral(_reef, _slot) if _kind == "coral" else GameState.maintain_equipment(_index)
 	if ok:
@@ -126,12 +141,13 @@ func _refresh_employee() -> void:
 	_title.text = str(e["name"])
 	_move.visible = false
 	_maintain.visible = false
+	_remove.visible = false
 	var oxygen := float(e["oxygen"])
 	_set_health(maxf(oxygen, 0.0), "Oxígeno %d %% · %s" % [int(round(oxygen * 100.0)), StaffLogic.STATE_NAMES.get(e["state"], e["state"])])
 	_details.text = "%s · %s · %s $/min
 %s
 %s" % [
-		role["name"], WorkshopPanel._stars(int(e["rank"])), UI.fmt(float(e["salary"])),
+		role["name"], WorkshopPanel._stars(int(e["rank"])), UI.fmt(StaffLogic.employee_salary(e)),
 		WorkshopPanel._trait_text(str(e["trait"])), WorkshopPanel.queue_text(e),
 	]
 
@@ -145,6 +161,8 @@ func _refresh_coral() -> void:
 	_title.text = str(coral["name"])
 	_move.visible = false
 	_maintain.visible = true
+	_remove.visible = true
+	_remove.text = "Reciclar +$ %s" % UI.fmt(GameState.coral_recycle_refund(_reef, _slot))
 	if not GameState.is_built(slot):
 		_set_health(1.0, "En construcción: faltan %s" % UI.fmt_time(float(slot["build_left"])))
 		_details.text = "Cuando termine dará %s Atractivo/s." % UI.fmt(float(coral["attraction_per_second"]))
@@ -171,6 +189,8 @@ func _refresh_equipment() -> void:
 	_title.text = str(data["name"])
 	_move.visible = true
 	_maintain.visible = true
+	_remove.visible = true
+	_remove.text = "Vender +$ %s" % UI.fmt(GameState.equipment_sell_refund(_index))
 	if data["resource"] == "rest":
 		_set_health(1.0, "No se degrada")
 		_details.text = "Aquí descansan los empleados para recuperar el oxígeno.

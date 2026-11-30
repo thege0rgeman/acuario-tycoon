@@ -23,6 +23,7 @@ func setup(sand_grid: Node3D) -> void:
 	Events.maintenance_done.connect(refresh)
 	Events.sim_tick.connect(func(_dt: float) -> void: refresh())
 	Events.game_loaded.connect(rebuild)
+	Events.room_opened.connect(func(_n: int) -> void: rebuild())
 
 
 func rebuild() -> void:
@@ -32,7 +33,30 @@ func rebuild() -> void:
 	_coral_meshes.clear()
 	for r in GameState.reefs.size():
 		_build_reef(r)
+	for n in range(GameState.rooms_open + 1, GameState.room_count() + 1):
+		_build_ghost(n)
 	refresh()
+
+
+## Placa translúcida donde aparecerá el arrecife de una sala que aún no está abierta.
+func _build_ghost(room_number: int) -> void:
+	var room := GameState.room_data(room_number)
+	var size_cells: Array = DataLoader.reef_types()[DataLoader.room_reef_type()]["size_cells"]
+	var cell := Vector2i(int(room["reef_cell"][0]), int(room["reef_cell"][1]))
+	var first: Vector3 = grid.cell_to_world(cell)
+	var last: Vector3 = grid.cell_to_world(cell + Vector2i(int(size_cells[0]), int(size_cells[1])) - Vector2i.ONE)
+	var plate := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(int(size_cells[0]) * grid.cell_size - 0.4, 0.06, int(size_cells[1]) * grid.cell_size - 0.4)
+	plate.mesh = box
+	plate.position = (first + last) / 2.0 + Vector3(0, 0.05, 0)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.25, 0.88, 0.77, 0.18) if room_number == GameState.next_room() else Color(0.1, 0.25, 0.35, 0.18)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	plate.material_override = mat
+	plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(plate)
 
 
 ## Muestra u oculta el resaltado de las ranuras libres (modo colocar).

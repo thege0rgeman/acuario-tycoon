@@ -36,6 +36,11 @@ static func fmt_time(seconds: float) -> String:
 	return "%d:%02d" % [s / 60, s % 60]
 
 
+## "Requiere sala 4: Laboratorio de biología"
+static func room_lock_text(room_number: int) -> String:
+	return "Requiere sala %d: %s" % [room_number, GameState.room_data(room_number).get("name", "?")]
+
+
 static func card() -> PanelContainer:
 	var c := PanelContainer.new()
 	c.theme_type_variation = &"Card"

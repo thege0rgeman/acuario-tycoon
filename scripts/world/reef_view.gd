@@ -6,6 +6,7 @@ const DataLoader = preload("res://scripts/core/data_loader.gd")
 
 const SLOT_MARGIN := 0.35       # hueco entre bloques de coral (m)
 const BUILDING_TINT := 0.45     # oscurece los corales que aún se construyen
+const BLEACH_MAX := 0.85        # cuánto se acerca al blanco un coral con salud 0
 
 var grid: Node3D  # SandGrid
 var _slot_markers: Array = []  # [reef][slot] -> MeshInstance3D
@@ -19,6 +20,7 @@ func setup(sand_grid: Node3D) -> void:
 	rebuild()
 	Events.coral_placed.connect(func(_r: int, _s: int) -> void: refresh())
 	Events.coral_built.connect(func(_r: int, _s: int) -> void: refresh())
+	Events.maintenance_done.connect(refresh)
 	Events.sim_tick.connect(func(_dt: float) -> void: refresh())
 	Events.game_loaded.connect(rebuild)
 
@@ -58,6 +60,11 @@ func refresh() -> void:
 			var color := Color.from_string(str(coral["color"]), Color.WHITE)
 			if progress < 1.0:
 				color = color.darkened(BUILDING_TINT)
+			elif GameState.needs_care(float(slot["health"])):
+				# Blanqueamiento: con poca salud el coral pierde color.
+				var care := maxf(0.01, GameState.econ("care_alert_health"))
+				var t := clampf(1.0 - float(slot["health"]) / care, 0.0, 1.0)
+				color = color.lerp(Color(0.95, 0.95, 0.92), t * BLEACH_MAX)
 			mesh.material_override = _material(color.to_html(), false)
 			mesh.visible = true
 
@@ -77,7 +84,15 @@ func slot_cell(reef_index: int, slot_index: int) -> Vector2i:
 
 
 ## Ranura bajo un punto de la pantalla: Vector2i(arrecife, ranura) o (-1, -1).
+## Primero mira los bloques de coral (que son altos) y luego la superficie del arrecife.
 func pick_slot(camera: Camera3D, screen_pos: Vector2) -> Vector2i:
+	var origin := camera.project_ray_origin(screen_pos)
+	var dir := camera.project_ray_normal(screen_pos)
+	for r in _coral_meshes.size():
+		for s in (_coral_meshes[r] as Array).size():
+			var mesh: MeshInstance3D = _coral_meshes[r][s]
+			if mesh.visible and (mesh.global_transform * mesh.get_aabb()).intersects_ray(origin, dir) != null:
+				return Vector2i(r, s)
 	for r in GameState.reefs.size():
 		var plane := Plane(Vector3.UP, reef_top(r))
 		var hit: Variant = plane.intersects_ray(camera.project_ray_origin(screen_pos), camera.project_ray_normal(screen_pos))

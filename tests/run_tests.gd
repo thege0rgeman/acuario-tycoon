@@ -6,6 +6,7 @@ extends Node
 const DataLoader = preload("res://scripts/core/data_loader.gd")
 const UI = preload("res://scripts/ui/ui_kit.gd")
 const Scenarios = preload("res://tests/economy_scenarios.gd")
+const StaffLogic = preload("res://scripts/core/staff_logic.gd")
 
 var _failures := 0
 var _checks := 0
@@ -31,6 +32,12 @@ func _ready() -> void:
 	_test_health()
 	_test_equipment_placement()
 	_test_scenarios()
+	_test_staff_salaries()
+	_test_staff_maintenance()
+	_test_staff_oxygen()
+	_test_guide()
+	_test_workshop()
+	_test_staff_payback()
 	_test_save_load()
 	_test_format()
 
@@ -147,6 +154,8 @@ func _test_doc_values() -> void:
 	check(float(_coral("blando")["decay_minutes"]) == 40.0 and float(_coral("cuerno_ciervo")["decay_minutes"]) == 50.0, "degradación de corales T1/T2 según §3")
 	for type_id: String in DataLoader.equipment_types():
 		var eq: Dictionary = DataLoader.equipment_types()[type_id]
+		if eq["resource"] == "rest":
+			continue  # la Cámara de descompresión no se degrada
 		var coral_decay := 0.0
 		for coral_id: String in DataLoader.corals():
 			if int(DataLoader.corals()[coral_id]["tier"]) == int(eq["tier"]):
@@ -348,12 +357,196 @@ func _test_scenarios() -> void:
 		check(history[30] > history[0], "escenario (%s) %s: %.0f -> %.0f a los 30 min" % [key, Scenarios.SCENARIOS[key], history[0], history[30]])
 
 
+## Contrata un empleado concreto (rango y rasgo fijos) y lo deja en el origen de la cuadrícula.
+func _hire(role: String, rank: int = 1, trait_id: String = "") -> Dictionary:
+	StaffLogic.hire(StaffLogic.make_candidate(role, rank, trait_id))
+	return GameState.staff[-1]
+
+
+func _test_staff_salaries() -> void:
+	_fresh()
+	check(is_equal_approx(StaffLogic.salary_for("buzo", 1, ""), 25.0), "sueldo del buzo de rango 1 = 25 $/min (§7, etapa 1)")
+	check(is_equal_approx(StaffLogic.salary_for("tecnico", 1, ""), 25.0), "sueldo del técnico de rango 1 = 25 $/min")
+	check(is_equal_approx(StaffLogic.salary_for("guia", 1, ""), 20.0), "el Guía cobra un 20 % menos (§14)")
+	check(is_equal_approx(StaffLogic.salary_for("buzo", 3, ""), 25.0 * 1.25 * 1.25), "cada rango sube el sueldo x1,25")
+	check(is_equal_approx(StaffLogic.salary_for("buzo", 1, "ahorrador"), 25.0 * 0.85), "Ahorrador: -15 % de sueldo")
+	check(is_equal_approx(StaffLogic.salary_for("buzo", 1, "despistado"), 25.0 * 0.7), "Despistado: -30 % de sueldo")
+	var cand := StaffLogic.make_candidate("buzo", 1, "")
+	check(is_equal_approx(StaffLogic.hire_cost(cand), 750.0), "contratar cuesta 30 x sueldo")
+	var m0 := GameState.money
+	check(StaffLogic.hire(cand), "contratar con dinero")
+	check(is_equal_approx(GameState.money, m0 - 750.0), "contratar cobra")
+	check(is_equal_approx(GameState.salaries_per_minute(), 25.0), "el sueldo cuenta en la plantilla")
+	var before := GameState.expenses_per_minute()
+	_hire("tecnico")
+	check(is_equal_approx(GameState.expenses_per_minute(), before + 25.0), "los sueldos entran en los gastos")
+	_fresh(0.0)
+	check(not StaffLogic.hire(StaffLogic.make_candidate("buzo", 1, "")), "sin dinero no se contrata")
+	# Candidatos aleatorios: 3 por rol, rango 1-5, rasgo válido.
+	_fresh()
+	var list := StaffLogic.get_candidates("guia")
+	check(list.size() == 3, "3 candidatos por rol")
+	var valid := true
+	for c: Dictionary in list:
+		valid = valid and int(c["rank"]) >= 1 and int(c["rank"]) <= 5 and DataLoader.staff_traits().has(str(c["trait"])) and str(c["name"]) != ""
+	check(valid, "los candidatos tienen nombre, rango 1-5 y un rasgo")
+	check(DataLoader.staff_traits().size() == 9 and float(DataLoader.staff_traits()["despistado"]["weight"]) < float(DataLoader.staff_traits()["manitas"]["weight"]), "9 rasgos; Despistado es poco frecuente")
+
+
+func _test_staff_maintenance() -> void:
+	_fresh()
+	_build_corals("blando", 2)
+	var buzo := _hire("buzo")
+	GameState.get_slot(0, 0)["health"] = 0.6
+	GameState.get_slot(0, 1)["health"] = 0.75
+	GameState.equipment[0]["health"] = 0.6
+	Economy.advance(0.25)
+	check((buzo["queue"] as Array).size() == 1, "el buzo solo coge lo que está por debajo del 70 %")
+	check(buzo["state"] == "walking", "el buzo camina hacia su tarea")
+	var m0 := GameState.money
+	var flow := GameState.cashflow_per_minute()
+	var ticks := Economy.advance(30.0)
+	check(float(GameState.get_slot(0, 0)["health"]) > 0.99, "el buzo hace el mantenimiento del coral solo")
+	check(absf(GameState.money - (m0 + flow * ticks * Economy.tick_interval / 60.0)) < 1.0, "el mantenimiento de los empleados es gratis")
+	check(float(GameState.equipment[0]["health"]) < 0.7, "el buzo no toca los equipos")
+	check(float(GameState.get_slot(0, 1)["health"]) < 0.8 and float(GameState.get_slot(0, 1)["health"]) > 0.7, "un coral por encima del 70 % no se toca")
+	check(float(buzo["oxygen"]) < 1.0, "trabajar gasta oxígeno")
+
+	var tec := _hire("tecnico")
+	Economy.advance(30.0)
+	check(float(GameState.equipment[0]["health"]) > 0.99, "el técnico cuida los equipos")
+
+	# Perfeccionista actúa al 80 %
+	_fresh()
+	_build_corals("blando", 1)
+	var perf := _hire("buzo", 1, "perfeccionista")
+	GameState.get_slot(0, 0)["health"] = 0.75
+	Economy.advance(0.25)
+	check((perf["queue"] as Array).size() == 1, "Perfeccionista actúa al 80 %")
+
+	# Cola: hasta 3 tareas y sin repetir entre dos buzos
+	_fresh()
+	_build_corals("blando", 4)
+	for i in 4:
+		GameState.get_slot(0, i)["health"] = 0.5
+	var b1 := _hire("buzo")
+	var b2 := _hire("buzo")
+	Economy.advance(0.25)
+	var keys := {}
+	var total := 0
+	for b: Dictionary in [b1, b2]:
+		for t: Dictionary in b["queue"]:
+			keys[StaffLogic.task_key(t)] = true
+			total += 1
+	check((b1["queue"] as Array).size() <= 3, "la cola tiene como mucho 3 tareas")
+	check(total == 4 and keys.size() == 4, "dos buzos no se reparten la misma tarea")
+	Economy.advance(120.0)
+	var all_ok := true
+	for i in 4:
+		all_ok = all_ok and float(GameState.get_slot(0, i)["health"]) > 0.95
+	check(all_ok, "entre los dos cuidan los 4 corales")
+
+	# El mantenimiento a mano sigue existiendo y quita la tarea de la cola
+	_fresh()
+	_build_corals("blando", 1)
+	var b := _hire("buzo")
+	GameState.get_slot(0, 0)["health"] = 0.5
+	Economy.advance(0.25)
+	check(GameState.maintain_coral(0, 0), "el mantenimiento a mano sigue existiendo")
+	Economy.advance(0.25)
+	check((b["queue"] as Array).is_empty(), "la tarea se quita de la cola si ya está hecha")
+
+
+func _test_staff_oxygen() -> void:
+	_fresh()
+	_build_corals("blando", 1)
+	var b := _hire("buzo")
+	b["oxygen"] = 0.2
+	GameState.get_slot(0, 0)["health"] = 0.5
+	Economy.advance(0.25)
+	check(b["state"] == "resting", "sin Cámara descansa donde está")
+	var o0 := float(b["oxygen"])
+	Economy.advance(60.0)
+	var no_chamber := float(b["oxygen"]) - o0
+	check(absf(no_chamber - 60.0 / (6.0 * 60.0)) < 0.01, "sin Cámara recupera el oxígeno en 6 min")
+
+	_fresh()
+	GameState.place_equipment("camara_descompresion", Vector2i(10, 14))
+	_build_corals("blando", 1)
+	var b2 := _hire("buzo")
+	b2["oxygen"] = 0.2
+	GameState.get_slot(0, 0)["health"] = 0.5
+	Economy.advance(0.25)
+	check(b2["state"] == "to_rest", "con Cámara va a descansar a ella")
+	Economy.advance(5.0)
+	check(b2["state"] == "resting", "llega a la Cámara y descansa")
+	var o1 := float(b2["oxygen"])
+	Economy.advance(30.0)
+	check(absf((float(b2["oxygen"]) - o1) - 30.0 / (2.0 * 60.0)) < 0.01, "en la Cámara recupera el oxígeno en 2 min")
+	Economy.advance(120.0)
+	check(b2["state"] != "resting" and float(GameState.get_slot(0, 0)["health"]) > 0.95, "con el oxígeno lleno vuelve al trabajo y hace la tarea")
+
+
+func _test_guide() -> void:
+	_fresh()
+	_build_corals("blando", 2)
+	var base := GameState.base_group_payment("escolares")
+	var g := _hire("guia")
+	check(is_equal_approx(GameState.group_payment("escolares"), base * 1.15), "el Guía da +15 % al pago de los grupos")
+	g["state"] = "resting"
+	check(is_equal_approx(GameState.group_payment("escolares"), base), "un Guía descansando no da bonus")
+	g["state"] = "idle"
+	_hire("buzo", 1, "carismatico")
+	check(is_equal_approx(GameState.group_payment("escolares"), base * 1.20), "Carismático suma +5 %")
+	GameState.start_group("escolares")
+	Economy.advance(1.0)
+	check(g["state"] == "guiding", "el Guía acompaña al grupo")
+	check(float(g["oxygen"]) < 1.0, "guiar gasta oxígeno")
+
+
+func _test_workshop() -> void:
+	_fresh()
+	check(is_equal_approx(GameState.upgrade_price("formacion"), 400.0), "rango 1 del taller cuesta 400")
+	check(GameState.buy_upgrade("formacion"), "comprar una mejora")
+	check(GameState.workshop_rank("formacion") == 1, "la mejora sube de rango")
+	check(is_equal_approx(GameState.upgrade_price("formacion"), 720.0), "rango 2 cuesta 400 x 1,8")
+	var b := _hire("buzo")
+	check(is_equal_approx(StaffLogic.work_seconds(b), 8.0 * 0.9), "Formación: -10 % tiempo de trabajo")
+	GameState.buy_upgrade("equipo_buceo")
+	check(is_equal_approx(StaffLogic.walk_speed(b), 2.0 * 1.1), "Equipo de buceo: +10 % velocidad al caminar")
+	GameState.buy_upgrade("kits")
+	GameState.place_coral(0, 0, "blando")
+	check(is_equal_approx(float(GameState.get_slot(0, 0)["build_left"]), 8.0 * 0.9), "Kits de despliegue: -10 % construcción")
+	GameState.get_slot(0, 0)["build_left"] = 0.0
+	GameState.buy_upgrade("preventivo")
+	var h0 := float(GameState.get_slot(0, 0)["health"])
+	Economy.advance(60.0)
+	var lost := h0 - float(GameState.get_slot(0, 0)["health"])
+	check(absf(lost - 0.92 / 40.0) < 0.001, "Mantenimiento preventivo: -8 % degradación")
+	check(is_equal_approx(StaffLogic.rest_per_second(b, true), 1.0 / 120.0), "Cámara sin mejorar: 2 min")
+	GameState.buy_upgrade("camara_mejorada")
+	check(is_equal_approx(StaffLogic.rest_per_second(b, true), 1.2 / 120.0), "Cámara mejorada: +20 % descanso")
+	for i in 10:
+		GameState.buy_upgrade("formacion")
+	check(GameState.workshop_rank("formacion") == 5 and GameState.upgrade_price("formacion") < 0.0, "máximo 5 rangos")
+
+
+## Test permanente (ECONOMIA.md §14): contratar 1 buzo + 1 técnico se recupera en menos de 20 min.
+func _test_staff_payback() -> void:
+	var c := Scenarios.run("c", Scenarios.HIRE_MINUTE + 20)
+	var d := Scenarios.run("d", Scenarios.HIRE_MINUTE + 20)
+	var payback := Scenarios.payback_minute(d, c)
+	check(payback > 0 and payback < 20, "contratar 1 buzo + 1 técnico se recupera en menos de 20 min (%d min)" % payback)
+
+
 func _test_save_load() -> void:
 	_fresh()
 	GameState.add_science(5)
 	GameState.place_coral(0, 2, "cuerno_ciervo")
 	_build_corals("blando", 2)
 	check(GameState.start_group("escolares"), "grupo aceptado antes de guardar")
+	StaffLogic.hire(StaffLogic.make_candidate("buzo", 2, "manitas"))
+	GameState.buy_upgrade("formacion")
 	check(SaveSystem.save_game(), "save_game escribe")
 	GameState.reset()
 	check(SaveSystem.load_game(), "load_game lee")
@@ -361,6 +554,8 @@ func _test_save_load() -> void:
 	check(GameState.get_slot(0, 2).get("coral", "") == "cuerno_ciervo", "los corales se restauran")
 	check(GameState.active_groups.size() == 1, "los grupos activos se restauran")
 	check(GameState.equipment.size() == 3, "los equipos se restauran")
+	check(GameState.staff.size() == 1 and int(GameState.staff[0]["rank"]) == 2 and GameState.staff[0]["trait"] == "manitas", "los empleados se restauran")
+	check(GameState.workshop_rank("formacion") == 1, "las mejoras del taller se restauran")
 
 	var migrated := SaveSystem.migrate({"version": 1, "state": {"money": 50}})
 	check(int(migrated["version"]) == SaveSystem.SAVE_VERSION, "migrate sube la versión")

@@ -400,3 +400,29 @@ mientras ahorra para la siguiente sala.
 
 - **Objetivo de duración:** 1.ª partida ~7 semanas, 2.ª ~4, 3.ª ~3.
 - En la simulación (`-- --expeditions=2`) el bot gasta las perlas comprando siempre el nodo más barato disponible.
+
+## 19. PROPUESTA (3ª ronda, pendiente del visto bueno de Jordi): sumideros que compiten con ahorrar
+
+Rama `propuesta-calendario`. Decisiones de Jordi tras ver que, desde la sala 10, el bot acumulaba miles de millones sin
+nada que comprar. Sustituye a las filas de §18 donde se contradicen.
+
+| Cambio | Dónde | Valor |
+|---|---|---|
+| Marketing | `economy.json` | se queda en **×1,5 por nivel** (se descarta ×1,25) |
+| Estrellas de coral | `corals.json` `stars` | cada coral sube de 0 a **5 estrellas**; **+20 % de Atractivo por estrella** (5 = ×2). La estrella k cuesta **0,5 · 1 · 2 · 4 · 8 ×** el precio del coral (las 5: 15,5 × el coral). El mantenimiento sigue al Atractivo (un coral con estrellas paga su parte). La Luz y el Agua que consume no cambian |
+| Reciclar | `economy.json` `recycle_refund` | devuelve el **25 % de todo lo invertido** en el coral (precio + estrellas) |
+| Niveles de sala | `rooms.json` `room_levels.price_next_room` | el nivel 2 · 3 · 4 cuesta el **10 % · 25 % · 50 % del precio de la SIGUIENTE sala** (la sala 15 usa su propio precio). Efectos como en §18 (+10 % Atractivo de la sala, +2 plataformas) |
+| Niveles de arrecife | `reefs.json` `price_next_room` | igual: **10 % · 25 % · 50 %** de la sala siguiente a la del arrecife (antes 2 · 4 · 8 × el mejor coral) |
+| Plataformas obligatorias | `rooms.json` `annex_offsets` | cada equipo va en una **plataforma libre del anexo de una sala abierta**: 6 por sala, +2 por nivel de sala; máximo **12 por sala** (las casillas del anexo, fijas en el mapa). La Cámara de descompresión va en arena libre. Al abrir una sala o subirla de nivel, lo que estuviera encima de una plataforma nueva se aparta |
+| Guardados (v6) | `save_system.gd` | al cargar, cada equipo que no esté en una plataforma pasa a la libre más cercana; si no queda ninguna, se devuelve su precio entero. Los corales sin estrellas cargan con 0 |
+| Calendario A | `tests/sim_calendar.gd` | la **sala 14 pasa al día 42** (antes 41), para que la última espera (hasta la 15, día 49) sea de 7 días |
+| Objetivos desde la sala 10 | `tests/sim_calendar.gd` | **compra importante** = gasto del día ≥ **5 %** del dinero ahorrado al final del día; al menos **5 de cada 7 días** (se mira la peor semana seguida). **Dinero parado** (por encima del precio de la siguiente sala, al final del día) ≤ **2 días de ingresos** |
+
+Notas:
+- **Ventaja de prestigio "+1 plataforma por sala"** (§18, rama Infraestructura): con 12 plataformas como máximo por sala,
+  solo sirve mientras la sala no está en nivel 4. Hay que decidir si se cambia por otra ventaja (pendiente de Jordi).
+- **Bot:** sube estrellas con la misma regla de paciencia que el resto (se amortiza en menos de la mitad del tiempo que
+  falta para la siguiente sala, mínimo 45 min); pone cada equipo en la plataforma libre que toque.
+- **Calibración:** como el precio de los niveles depende del de la sala siguiente, se calibra con los precios de la ronda
+  anterior como referencia (`tests/proposals/rooms_A3_ref.json` = `rooms.json` + precios de `rooms_A2.json`) y se valida
+  con los precios nuevos.

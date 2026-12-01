@@ -24,9 +24,11 @@ static func apply_overrides() -> String:
 static func snapshot() -> String:
 	var corals := {}
 	var count := 0
+	var stars := 0
 	for reef: Dictionary in GameState.reefs:
 		for slot: Dictionary in reef["slots"]:
 			if not slot.is_empty():
+				stars += GameState.coral_stars(slot)
 				var t := int(DataLoader.corals()[slot["coral"]]["tier"])
 				corals[t] = int(corals.get(t, 0)) + 1
 				count += 1
@@ -45,8 +47,8 @@ static func snapshot() -> String:
 	var room_lv: Array[String] = []
 	for n in range(1, GameState.rooms_open + 1):
 		room_lv.append(str(GameState.room_level(n)))
-	return "corales %d/%d ranuras (%s) · equipos %d/%d plataformas (Luz %s · Agua %s · Elec %s) · arrecifes niv. %s · salas niv. %s · marketing %d · plantilla %d" % [
-		count, slots, _tiers(corals), GameState.platforms_used(), GameState.equipment_platforms(),
+	return "corales %d/%d ranuras (%s, %d ★) · equipos %d/%d plataformas (Luz %s · Agua %s · Elec %s) · arrecifes niv. %s · salas niv. %s · marketing %d · plantilla %d" % [
+		count, slots, _tiers(corals), stars, GameState.platforms_used(), GameState.equipment_platforms(),
 		_tiers(eq["light"]), _tiers(eq["water"]), _tiers(eq["electricity"]), ",".join(levels), ",".join(room_lv),
 		GameState.marketing_level, GameState.staff.size()]
 

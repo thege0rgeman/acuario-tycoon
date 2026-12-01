@@ -1,0 +1,281 @@
+{
+	"_annex_nota": "PROPUESTA §19. Plataformas del anexo de equipos de cada sala, relativas a reef_cell, en orden: las 6 primeras siempre; +2 por nivel de sala. Máximo 12 por sala.",
+	"_fuente": "PROPUESTA §18 (calendario A). Calibrado con tests/sim_calendar.tscn -- --calibrate=A",
+	"annex_offsets": [
+		[
+			2.0,
+			1.0
+		],
+		[
+			3.0,
+			1.0
+		],
+		[
+			2.0,
+			2.0
+		],
+		[
+			3.0,
+			2.0
+		],
+		[
+			2.0,
+			3.0
+		],
+		[
+			3.0,
+			3.0
+		],
+		[
+			2.0,
+			0.0
+		],
+		[
+			3.0,
+			0.0
+		],
+		[
+			0.0,
+			2.0
+		],
+		[
+			1.0,
+			2.0
+		],
+		[
+			0.0,
+			3.0
+		],
+		[
+			1.0,
+			3.0
+		]
+	],
+	"reef_type": "arrecife_basico",
+	"room_levels": {
+		"_nota": "PROPUESTA §19. Nivel 1 al abrir; el nivel L (2-4) cuesta price_next_room[L-2] x precio de la SIGUIENTE sala (la última usa su propio precio).",
+		"attraction_bonus_per_level": 0.1,
+		"max_level": 4.0,
+		"platforms_per_level": 2.0,
+		"price_next_room": [
+			0.1,
+			0.25,
+			0.5
+		]
+	},
+	"rooms": [
+		{
+			"effects": {},
+			"equipment_platforms": 6.0,
+			"id": "cupula_entrada",
+			"min_attraction": 0.0,
+			"name": "Cúpula de entrada",
+			"price": 0.0,
+			"reef_cell": [
+				14.0,
+				14.0
+			],
+			"unlocks_text": "Coral T1, equipos T1, Escolares"
+		},
+		{
+			"effects": {},
+			"equipment_platforms": 6.0,
+			"id": "arrecife_somero",
+			"min_attraction": 16.0,
+			"name": "Arrecife somero",
+			"price": 1100.0,
+			"reef_cell": [
+				10.0,
+				14.0
+			],
+			"unlocks_text": "Coral T2, equipos T2"
+		},
+		{
+			"effects": {
+				"group_slots": 1.0
+			},
+			"equipment_platforms": 6.0,
+			"id": "tunel_cristal",
+			"min_attraction": 14.0,
+			"name": "Túnel de cristal",
+			"price": 4400.0,
+			"reef_cell": [
+				14.0,
+				10.0
+			],
+			"unlocks_text": "+1 ranura de grupo"
+		},
+		{
+			"effects": {},
+			"equipment_platforms": 6.0,
+			"id": "laboratorio",
+			"min_attraction": 48.0,
+			"name": "Laboratorio de biología",
+			"price": 19000.0,
+			"reef_cell": [
+				18.0,
+				14.0
+			],
+			"unlocks_text": "Coral T3, equipos T3 (investigación en la Fase 4b)"
+		},
+		{
+			"effects": {
+				"water_capacity": 0.1
+			},
+			"equipment_platforms": 6.0,
+			"id": "planta_depuradora",
+			"min_attraction": 140.0,
+			"name": "Planta depuradora",
+			"price": 56000.0,
+			"reef_cell": [
+				14.0,
+				18.0
+			],
+			"unlocks_text": "+10 % capacidad de Agua"
+		},
+		{
+			"effects": {
+				"build_time": -0.2
+			},
+			"equipment_platforms": 6.0,
+			"id": "criadero",
+			"min_attraction": 1100.0,
+			"name": "Criadero de corales",
+			"price": 950000.0,
+			"reef_cell": [
+				10.0,
+				10.0
+			],
+			"unlocks_text": "Coral T4, equipos T4, construcción −20 %"
+		},
+		{
+			"effects": {
+				"group_slots": 1.0
+			},
+			"equipment_platforms": 6.0,
+			"id": "sala_medusas",
+			"min_attraction": 4100.0,
+			"name": "Sala de medusas",
+			"price": 6500000.0,
+			"reef_cell": [
+				18.0,
+				10.0
+			],
+			"unlocks_text": "+1 ranura de grupo"
+		},
+		{
+			"effects": {
+				"electricity_capacity": 0.1
+			},
+			"equipment_platforms": 6.0,
+			"id": "central_mareomotriz",
+			"min_attraction": 15000.0,
+			"name": "Central mareomotriz",
+			"price": 23000000.0,
+			"reef_cell": [
+				18.0,
+				18.0
+			],
+			"unlocks_text": "+10 % capacidad de Electricidad"
+		},
+		{
+			"effects": {},
+			"equipment_platforms": 6.0,
+			"id": "cueva_pulpos",
+			"min_attraction": 50000.0,
+			"name": "Cueva de pulpos",
+			"price": 430000000.0,
+			"reef_cell": [
+				10.0,
+				18.0
+			],
+			"unlocks_text": "Coral T5, equipos T5"
+		},
+		{
+			"effects": {
+				"ticket": 0.15
+			},
+			"equipment_platforms": 6.0,
+			"id": "restaurante",
+			"min_attraction": 300000.0,
+			"name": "Restaurante submarino",
+			"price": 3200000000.0,
+			"reef_cell": [
+				6.0,
+				14.0
+			],
+			"unlocks_text": "+15 % taquilla"
+		},
+		{
+			"effects": {
+				"group_slots": 1.0
+			},
+			"equipment_platforms": 6.0,
+			"id": "tienda",
+			"min_attraction": 440000.0,
+			"name": "Tienda de recuerdos",
+			"price": 15000000000.0,
+			"reef_cell": [
+				14.0,
+				6.0
+			],
+			"unlocks_text": "+1 ranura de grupo"
+		},
+		{
+			"effects": {},
+			"equipment_platforms": 6.0,
+			"id": "fosa_abisal",
+			"min_attraction": 490000.0,
+			"name": "Fosa abisal",
+			"price": 19000000000.0,
+			"reef_cell": [
+				22.0,
+				14.0
+			],
+			"unlocks_text": "Equipos T6 (bioluminiscencia). PROPUESTA §18: el coral T6 pasa a la sala 13"
+		},
+		{
+			"effects": {
+				"group_payment": 0.1
+			},
+			"equipment_platforms": 6.0,
+			"id": "centro_buceo",
+			"min_attraction": 530000.0,
+			"name": "Centro de buceo",
+			"price": 22000000000.0,
+			"reef_cell": [
+				14.0,
+				22.0
+			],
+			"unlocks_text": "Coral T6 (PROPUESTA §18), +10 % pago de grupos"
+		},
+		{
+			"effects": {
+				"offline": 0.2
+			},
+			"equipment_platforms": 6.0,
+			"id": "hotel",
+			"min_attraction": 3200000.0,
+			"name": "Hotel submarino",
+			"price": 130000000000.0,
+			"reef_cell": [
+				6.0,
+				10.0
+			],
+			"unlocks_text": "+20 % progreso offline (Fase 6)"
+		},
+		{
+			"effects": {},
+			"equipment_platforms": 6.0,
+			"id": "santuario",
+			"min_attraction": 3500000.0,
+			"name": "Santuario de ballenas",
+			"price": 140000000000.0,
+			"reef_cell": [
+				22.0,
+				18.0
+			],
+			"unlocks_text": "Final: ballenas, insignia"
+		}
+	]
+}

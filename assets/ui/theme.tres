@@ -1,4 +1,7 @@
-[gd_resource type="Theme" format=3]
+[gd_resource type="Theme" load_steps=3 format=3]
+
+[ext_resource type="FontVariation" path="res://assets/fonts/nunito_body.tres" id="1_body"]
+[ext_resource type="FontVariation" path="res://assets/fonts/fredoka_title.tres" id="2_title"]
 
 [sub_resource type="StyleBoxFlat" id="btn_normal"]
 content_margin_left = 28.0
@@ -130,7 +133,12 @@ corner_radius_bottom_right = 12
 corner_radius_bottom_left = 12
 
 [resource]
+default_font = ExtResource("1_body")
 default_font_size = 40
+Button/fonts/font = ExtResource("2_title")
+NumberLabel/base_type = &"Label"
+NumberLabel/fonts/font = ExtResource("2_title")
+TitleLabel/fonts/font = ExtResource("2_title")
 Button/colors/font_color = Color(0.0431, 0.1176, 0.1765, 1)
 Button/colors/font_hover_color = Color(0.0431, 0.1176, 0.1765, 1)
 Button/colors/font_pressed_color = Color(0.0431, 0.1176, 0.1765, 1)

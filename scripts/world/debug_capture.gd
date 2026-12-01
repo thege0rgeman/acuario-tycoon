@@ -25,6 +25,9 @@ func _ready() -> void:
 		elif arg.begins_with("--prefix="):
 			_prefix = arg.substr(9)
 	DisplayServer.window_set_size(Vector2i(540, 1170))
+	# Sin límite de FPS: mide el tiempo real de cada fotograma
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
 	GameState.from_dict(_test_state(_rooms))
 	_main = MainScene.instantiate()
 	add_child(_main)
@@ -55,9 +58,15 @@ func _run() -> void:
 		cam.center_on(shot[1])
 		await _wait(2.5)
 		_save(str(shot[0]))
-		fps.append("%s: %d FPS · %d llamadas de dibujo · %d k triángulos" % [shot[0], Engine.get_frames_per_second(),
+		fps.append("%s: %d FPS (%.1f ms) · %d llamadas de dibujo · %d k triángulos" % [shot[0], Engine.get_frames_per_second(),
+			1000.0 / maxf(1.0, Engine.get_frames_per_second()),
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
+	# Panel CONSTRUIR abierto (fuentes, iconos y botones)
+	var hud: Control = _main.get_node("UI/HUD")
+	hud.open_tab(0)
+	await _wait(1.0)
+	_save("panel")
 	var f := FileAccess.open(_dir.path_join(_prefix + "_fps.txt"), FileAccess.WRITE)
 	f.store_string("\n".join(fps) + "\n" + RenderingServer.get_video_adapter_name() + "\n")
 	f.close()

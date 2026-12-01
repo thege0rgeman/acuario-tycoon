@@ -9,6 +9,10 @@ signal placement_cancelled
 
 const DataLoader = preload("res://scripts/core/data_loader.gd")
 const UI = preload("res://scripts/ui/ui_kit.gd")
+const Icon = preload("res://scripts/ui/icon.gd")
+## Icono y color de cada celda de recursos.
+const INFRA_ICONS := {"attraction": ["attraction", Color("#3fe0c5")], "electricity": ["electricity", Color("#ffd23f")],
+	"water": ["water", Color("#4fa8ff")], "light": ["light", Color("#ffc857")]}
 const COLOR_WARN := UI.COLOR_WARN
 const COLOR_GOOD := UI.COLOR_ACCENT
 const TAB_TITLES := ["Construir", "Visitantes", "Mejoras", "Instalaciones"]
@@ -39,13 +43,17 @@ const RESOURCE_NAMES := {"light": "Luz", "water": "Agua", "electricity": "Electr
 var current_tab: int = -1
 var _toast_tween: Tween
 var _infra_values: Dictionary = {}  # clave -> Label con "usado / total"
+var _shown: Dictionary = {}         # Label -> valor que se está mostrando (números que suben)
+var _number_tweens: Dictionary = {} # Label -> Tween
 
 
 func _ready() -> void:
 	_build_infra_row()
+	_decorate_top_row()
+	_hook_buttons()
 	Events.money_changed.connect(_on_money_changed)
-	Events.science_changed.connect(func(v: float) -> void: science_label.text = "PC " + UI.fmt(v))
-	Events.popularity_changed.connect(func(v: float) -> void: popularity_label.text = "★ " + UI.fmt(v))
+	Events.science_changed.connect(func(v: float) -> void: _animate_number(science_label, v))
+	Events.popularity_changed.connect(func(v: float) -> void: _animate_number(popularity_label, v))
 	Events.sim_tick.connect(func(_dt: float) -> void: _refresh_infra())
 	Events.maintenance_done.connect(_refresh_infra)
 	Events.equipment_changed.connect(_refresh_infra)
@@ -65,8 +73,8 @@ func _ready() -> void:
 			open_tab(3)
 			%FacilitiesPage.show_sub_tab(2))
 	_on_money_changed(GameState.money)
-	science_label.text = "PC " + UI.fmt(GameState.science)
-	popularity_label.text = "★ " + UI.fmt(GameState.popularity)
+	_animate_number(science_label, GameState.science)
+	_animate_number(popularity_label, GameState.popularity)
 	_refresh_infra()
 
 	for i in tabs.size():
@@ -94,6 +102,7 @@ func open_tab(index: int) -> void:
 		pages[i].visible = i == index
 		tabs[i].set_pressed_no_signal(i == index)
 	panel.visible = true
+	next_room_card.visible = false  # no se transparenta detrás del panel
 
 
 func close_panel() -> void:
@@ -101,6 +110,7 @@ func close_panel() -> void:
 	panel.visible = false
 	for t in tabs:
 		t.set_pressed_no_signal(false)
+	_refresh_next_room()
 
 
 func show_placement(text: String) -> void:
@@ -155,7 +165,84 @@ func _on_tab_pressed(index: int) -> void:
 
 
 func _on_money_changed(v: float) -> void:
-	money_label.text = "$ " + UI.fmt(v)
+	_animate_number(money_label, v)
+
+
+# --- Iconos, números animados y botones que se hunden -----------------------------
+
+## Pone un icono delante de dinero, ciencia y popularidad (y usa la fuente de números).
+func _decorate_top_row() -> void:
+	_add_icon(money_label, "money", UI.COLOR_MONEY, 56.0)
+	_add_icon(science_label, "science", UI.COLOR_SCIENCE, 52.0)
+	_add_icon(popularity_label, "popularity", UI.COLOR_ACCENT, 52.0)
+	for l: Label in [money_label, science_label, popularity_label]:
+		l.theme_type_variation = &"NumberLabel"
+
+
+func _add_icon(label: Label, kind: String, color: Color, side: float) -> void:
+	var parent := label.get_parent()
+	var index := label.get_index()
+	var box := HBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 12)
+	box.size_flags_horizontal = label.size_flags_horizontal
+	match label.horizontal_alignment:
+		HORIZONTAL_ALIGNMENT_CENTER:
+			box.alignment = BoxContainer.ALIGNMENT_CENTER
+		HORIZONTAL_ALIGNMENT_RIGHT:
+			box.alignment = BoxContainer.ALIGNMENT_END
+	parent.add_child(box)
+	parent.move_child(box, index)
+	label.reparent(box, false)
+	label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	box.add_child(Icon.make(kind, color, side))
+	box.move_child(box.get_child(box.get_child_count() - 1), 0)
+
+
+## El número sube (o baja) poco a poco hasta el valor nuevo; si sube mucho, da un saltito.
+func _animate_number(label: Label, target: float) -> void:
+	var from := float(_shown.get(label, target))
+	if _number_tweens.has(label):
+		(_number_tweens[label] as Tween).kill()
+	if is_equal_approx(from, target) or not is_inside_tree():
+		_shown[label] = target
+		label.text = UI.fmt(target)
+		return
+	var tw := create_tween()
+	tw.tween_method(func(v: float) -> void:
+		_shown[label] = v
+		label.text = UI.fmt(v), from, target, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_number_tweens[label] = tw
+	if target > from * 1.02 + 1.0:
+		label.pivot_offset = label.size / 2.0
+		var pop := create_tween()
+		pop.tween_property(label, "scale", Vector2.ONE * 1.15, 0.08)
+		pop.tween_property(label, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Todos los botones (también los que se crean después) se hunden un poco al pulsarlos.
+func _hook_buttons() -> void:
+	for b in find_children("*", "Button", true, false):
+		_hook_button(b)
+	get_tree().node_added.connect(func(n: Node) -> void:
+		if n is Button:
+			_hook_button(n))
+
+
+func _hook_button(b: Button) -> void:
+	if b.has_meta("press_anim"):
+		return
+	b.set_meta("press_anim", true)
+	b.button_down.connect(func() -> void: _press(b, 0.92))
+	b.button_up.connect(func() -> void: _press(b, 1.0))
+
+
+func _press(b: Button, to: float) -> void:
+	if not is_instance_valid(b):
+		return
+	b.pivot_offset = b.size / 2.0
+	var tw := b.create_tween()
+	tw.tween_property(b, "scale", Vector2.ONE * to, 0.07 if to < 1.0 else 0.28) 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _build_infra_row() -> void:
@@ -166,9 +253,15 @@ func _build_infra_row() -> void:
 		box.add_theme_constant_override("separation", 0)
 		var caption := UI.label(str(cell[1]), &"DimLabel", UI.COLOR_DIM)
 		caption.add_theme_font_size_override("font_size", 24)
-		var value := UI.label("", &"")
+		var value := UI.label("", &"NumberLabel")
 		value.add_theme_font_size_override("font_size", 36)
-		box.add_child(caption)
+		var head := HBoxContainer.new()
+		head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		head.add_theme_constant_override("separation", 6)
+		var ic: Array = INFRA_ICONS[cell[0]]
+		head.add_child(Icon.make(str(ic[0]), ic[1], 28.0))
+		head.add_child(caption)
+		box.add_child(head)
 		box.add_child(value)
 		infra_row.add_child(box)
 		_infra_values[cell[0]] = value
@@ -192,7 +285,7 @@ func _refresh_infra() -> void:
 ## Tarjeta "Siguiente sala: X · 63 %" (arriba a la izquierda).
 func _refresh_next_room() -> void:
 	var n := GameState.next_room()
-	next_room_card.visible = n > 0
+	next_room_card.visible = n > 0 and not panel.visible
 	if n < 0:
 		return
 	var p := GameState.next_room_progress()

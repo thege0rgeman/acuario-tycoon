@@ -20,6 +20,9 @@ void vertex() {
 
 void fragment() {
 	vec3 base = pow(COLOR.rgb, vec3(2.2));
+	// Más saturados que el resto de la escena: los corales son los protagonistas.
+	float lum = dot(base, vec3(0.3, 0.59, 0.11));
+	base = max(mix(vec3(lum), base, 1.35), vec3(0.0));
 	vec3 c = mix(base, bleach_color, bleach);
 	c *= 1.0 - building * 0.55;
 	ALBEDO = c;
@@ -28,4 +31,5 @@ void fragment() {
 	// El brillo se apaga al blanquearse; las partes claras (puntas) brillan más.
 	float tip = clamp(COLOR.a, 0.0, 1.0);
 	EMISSION = base * glow * beat * (1.0 - bleach) * (1.0 - building) * (0.4 + tip);
+	EMISSION += c * 0.1 * (1.0 - building);  // un poco de luz propia para que no se apaguen con la niebla
 }

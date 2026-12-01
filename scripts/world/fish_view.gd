@@ -12,6 +12,8 @@ const MAX_FISH := 360          # límite total (móviles de gama media)
 const MAX_PER_GROUP := 18      # por especie y arrecife
 const FISH_PER_CORAL := 2.5
 const REFRESH_SECONDS := 4.0   # la salud cambia despacio: se recalcula cada pocos segundos
+const FISH_SIZE := 1.4         # los peces son protagonistas
+const WILD_SCHOOL := 9         # peces de cada banco "salvaje" que nada entre las cúpulas
 
 ## Especie por tier: tamaño, colores (cuerpo, franjas, aletas), forma y brillo.
 const SPECIES := {
@@ -68,8 +70,9 @@ func _process(delta: float) -> void:
 func _rebuild() -> void:
 	_dirty = false
 	_timer = 0.0
-	var groups: Array = []  # [tier, reef, count]
+	var groups: Array = []  # [tier, reef, count, salvaje]
 	var total := 0
+	var best_tier := 0
 	for r in GameState.reefs.size():
 		var per_tier := {}
 		for slot: Dictionary in GameState.reefs[r]["slots"]:
@@ -79,8 +82,15 @@ func _rebuild() -> void:
 			per_tier[tier] = float(per_tier.get(tier, 0.0)) + GameState.health_output(float(slot["health"]))
 		for tier: int in per_tier:
 			var n := mini(MAX_PER_GROUP, int(round(float(per_tier[tier]) * FISH_PER_CORAL)) + 1)
-			groups.append([tier, r, n])
+			groups.append([tier, r, n, false])
 			total += n
+			best_tier = maxi(best_tier, tier)
+	# Bancos salvajes fuera de las cúpulas (uno por cada dos salas), de las especies que ya hay
+	if best_tier > 0:
+		for r in range(0, GameState.reefs.size(), 2):
+			var tier := clampi(best_tier - (r / 2) % 3, 1, best_tier)
+			groups.append([tier, r, WILD_SCHOOL, true])
+			total += WILD_SCHOOL
 	var factor := minf(1.0, float(MAX_FISH) / maxf(1.0, total))
 	var per_species := {}
 	for g: Array in groups:
@@ -95,21 +105,26 @@ func _rebuild() -> void:
 		for g: Array in groups:
 			if int(g[0]) != tier:
 				continue
-			i = _fill_school(mm, i, int(g[1]), tier, int(g[2]))
+			i = _fill_school(mm, i, int(g[1]), tier, int(g[2]), bool(g[3]))
 
 
 ## Un banco de peces: comparten órbita y velocidad, con pequeñas diferencias entre ellos.
-func _fill_school(mm: MultiMesh, start: int, reef: int, tier: int, count: int) -> int:
+func _fill_school(mm: MultiMesh, start: int, reef: int, tier: int, count: int, wild: bool = false) -> int:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = reef * 100 + tier  # el mismo banco no "salta" al recalcular
+	rng.seed = reef * 100 + tier + (7777 if wild else 0)  # el mismo banco no "salta" al recalcular
 	var cell: Vector2i = GameState.reefs[reef]["cell"]
 	var center: Vector3 = grid.cell_to_world(cell) + Vector3(grid.cell_size / 2.0, 0, grid.cell_size / 2.0)
 	var speed := rng.randf_range(0.25, 0.45) * (1.0 if rng.randf() < 0.5 else -1.0) / (1.0 + tier * 0.08)
 	var base_phase := rng.randf() * TAU
-	var radius := rng.randf_range(1.3, 2.4)
-	var height := 0.9 + tier * 0.18 + rng.randf_range(0.0, 0.4)
+	var radius := rng.randf_range(1.2, 2.0)
+	var height := 0.9 + tier * 0.15 + rng.randf_range(0.0, 0.4)
+	if wild:
+		# Órbita grande entre las cúpulas, más alta
+		radius = rng.randf_range(4.2, 5.6)
+		height = rng.randf_range(2.8, 3.6)
+		speed *= 0.6
 	for k in count:
-		var size := rng.randf_range(0.85, 1.15)
+		var size := rng.randf_range(0.85, 1.15) * FISH_SIZE
 		var xf := Transform3D(Basis.from_scale(Vector3.ONE * size), center)
 		mm.set_instance_transform(start + k, xf)
 		mm.set_instance_custom_data(start + k, Color(base_phase + k * 0.13 + rng.randf_range(-0.05, 0.05),

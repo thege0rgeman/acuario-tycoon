@@ -12,7 +12,10 @@ const LowPoly = preload("res://scripts/world/lowpoly.gd")
 const Ambience = preload("res://scripts/world/ambience.gd")
 const CONE_SHADER = preload("res://assets/shaders/light_cone.gdshader")
 
-const METAL := Color(0.58, 0.63, 0.68)
+const METAL := Color(0.5, 0.56, 0.6)
+## Los equipos son secundarios: más pequeños y con colores apagados (los corales destacan).
+const SIZE := 0.7
+const DESATURATE := 0.55
 const DARK := Color(0.22, 0.25, 0.3)
 
 var grid: Node3D  # SandGrid
@@ -34,7 +37,7 @@ func setup(sand_grid: Node3D) -> void:
 	_lamp_on.albedo_color = Color(1.0, 0.95, 0.75)
 	_lamp_on.emission_enabled = true
 	_lamp_on.emission = Color(1.0, 0.9, 0.6)
-	_lamp_on.emission_energy_multiplier = 2.5
+	_lamp_on.emission_energy_multiplier = 1.4
 	_lamp_off = StandardMaterial3D.new()
 	_lamp_off.albedo_color = Color(0.3, 0.3, 0.28)
 	_cone_material = ShaderMaterial.new()
@@ -129,9 +132,9 @@ func _build_item(data: Dictionary) -> Dictionary:
 	var root := Node3D.new()
 	add_child(root)
 	var tier := int(data.get("tier", 1))
-	var color := Color.from_string(str(data.get("color", "#ffffff")), Color.WHITE)
+	var color := _muted(Color.from_string(str(data.get("color", "#ffffff")), Color.WHITE))
 	var res := str(data["resource"])
-	var s := 0.8 + 0.08 * tier  # los tiers altos, más grandes
+	var s := (0.8 + 0.08 * tier) * SIZE  # los tiers altos, más grandes
 	var body := MeshInstance3D.new()
 	body.mesh = _body_mesh(str(data["id"]), res, tier, color)
 	body.material_override = _body_material
@@ -200,6 +203,11 @@ func _build_item(data: Dictionary) -> Dictionary:
 			root.add_child(p)
 			item["bubbles"] = p
 	return item
+
+
+static func _muted(c: Color) -> Color:
+	var lum := c.get_luminance()
+	return c.lerp(Color(lum, lum, lum), DESATURATE).darkened(0.12)
 
 
 func _body_mesh(id: String, res: String, tier: int, color: Color) -> ArrayMesh:

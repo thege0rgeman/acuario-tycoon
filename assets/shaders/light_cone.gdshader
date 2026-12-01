@@ -8,5 +8,5 @@ instance uniform float power = 1.0;
 void fragment() {
 	// UV.y: 0 arriba (en el foco), 1 abajo (en el suelo)
 	float fade = (1.0 - UV.y) * (1.0 - UV.y);
-	ALBEDO = light_color * fade * 0.22 * power;
+	ALBEDO = light_color * fade * 0.09 * power;
 }

@@ -169,33 +169,40 @@ static func tunnel(glass: LowPoly, frame: LowPoly, a: Vector3, b: Vector3) -> vo
 		frame.cylinder(Vector3(p.x, 0.0, p.z), p + floor_y, 0.06, 0.06, METAL.darkened(0.25), 5)
 
 
-## Anexo de equipos: losa con 6 plataformas ordenadas (2 x 3 casillas) y pasarela a la cúpula.
-## `cells` son los centros en el mundo de las 6 casillas; `dome` es el centro de la cúpula.
+## Anexo de equipos: una sola losa compacta pegada a la cúpula, con las plataformas apenas
+## marcadas (el borde turquesa va aparte, en annex_glow, y solo se ve al colocar o mover).
+## `cells` son los centros en el mundo de las plataformas activas; `dome` es el centro de la cúpula.
 static func annex(lp: LowPoly, cells: Array, dome: Vector3, cell_size: float) -> void:
+	var slab := PAD_COLOR.darkened(0.2)
+	for c: Vector3 in cells:
+		# Losa continua: cada casilla entera (las contiguas se juntan en una sola pieza)
+		lp.box(c + Vector3(0, 0.07, 0), Vector3(cell_size * 1.0, 0.14, cell_size * 1.0), slab)
+		lp.box(c + Vector3(0, 0.15, 0), Vector3(cell_size * 0.86, 0.02, cell_size * 0.86), PAD_COLOR)
+	# Unión con la cúpula: la losa llega hasta el borde del cristal
 	var minp: Vector3 = cells[0]
 	var maxp: Vector3 = cells[0]
 	for c: Vector3 in cells:
 		minp = Vector3(minf(minp.x, c.x), 0, minf(minp.z, c.z))
 		maxp = Vector3(maxf(maxp.x, c.x), 0, maxf(maxp.z, c.z))
 	var center := (minp + maxp) / 2.0
-	var size := Vector3(maxp.x - minp.x + cell_size * 0.92, 0.12, maxp.z - minp.z + cell_size * 0.92)
-	lp.box(center + Vector3(0, 0.06, 0), size, PAD_COLOR.darkened(0.25))
+	var near := Vector3(clampf(dome.x, minp.x - cell_size / 2.0, maxp.x + cell_size / 2.0), 0, clampf(dome.z, minp.z - cell_size / 2.0, maxp.z + cell_size / 2.0))
+	var to_dome := dome - near
+	to_dome.y = 0.0
+	var gap := to_dome.length() - DOME_RADIUS * 0.9
+	if gap > 0.05:
+		var dir := to_dome.normalized()
+		var mid := near + dir * gap / 2.0
+		var basis := Basis(Vector3.UP, atan2(dir.x, dir.z))
+		lp.box(mid + Vector3(0, 0.07, 0), Vector3(cell_size * 0.9, 0.14, gap), slab, basis)
+
+
+## Bordes turquesa de las plataformas (malla aparte que se enciende al colocar o mover equipos).
+static func annex_glow(lp: LowPoly, cells: Array, cell_size: float) -> void:
 	for c: Vector3 in cells:
-		lp.box(c + Vector3(0, 0.14, 0), Vector3(cell_size * 0.78, 0.06, cell_size * 0.78), PAD_COLOR)
-		# Borde turquesa (4 listones finos)
-		var e := cell_size * 0.39
+		var e := cell_size * 0.43
 		for k in 4:
 			var rot := Basis(Vector3.UP, PI / 2.0 * k)
-			lp.box(c + rot * Vector3(0, 0.18, e), Vector3(cell_size * 0.78, 0.02, 0.05), PAD_EDGE, rot)
-	# Pasarela desde la cúpula hasta el anexo
-	var to := center
-	var from := dome + (center - dome).normalized() * DOME_RADIUS
-	var dir := (to - from)
-	dir.y = 0.0
-	var side := dir.cross(Vector3.UP).normalized() * 0.32
-	var y := Vector3(0, 0.05, 0)
-	lp.quad(from + y - side, from + y + side, to + y + side, to + y - side, Color(0.45, 0.47, 0.48))
-	lp.quad(from + y - side, to + y - side, to + y + side, from + y + side, Color(0.45, 0.47, 0.48))
+			lp.box(c + rot * Vector3(0, 0.18, e), Vector3(cell_size * 0.86, 0.03, 0.07), Color.WHITE, rot)
 
 
 ## Casillas de las 6 plataformas iniciales del anexo de una sala (data/rooms.json annex_offsets).

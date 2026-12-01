@@ -26,6 +26,7 @@ var _markers: MultiMeshInstance3D  # ranuras libres
 var _growing := false
 var _coral_material: ShaderMaterial
 var _marker_material: StandardMaterial3D
+const STAR_GROWTH := 0.06
 var _marker_glow: StandardMaterial3D
 var _highlight := false
 var _annex_glow: MeshInstance3D  # plataformas de equipos resaltadas al colocar equipos
@@ -158,7 +159,9 @@ func refresh() -> void:
 			var prop: Vector2 = CoralModels.proportions(tier)
 			var w := footprint * prop.x * lerpf(0.4, 1.0, progress)
 			var h := (w if prop.y <= 0.0 else float(coral.get("height", 1.0)) * prop.y) * lerpf(0.15, 1.0, progress)
-			d["target"] = Vector3(w, h, w)
+			# Estrellas (§19): el coral crece un poco con cada una (+6 %; con 5, +30 %).
+			var star_grow := 1.0 + STAR_GROWTH * GameState.coral_stars(slot)
+			d["target"] = Vector3(w, h, w) * star_grow
 			if not (d["scale"] as Vector3).is_equal_approx(d["target"]):
 				_growing = true
 			var mm: MultiMesh = (_coral_mm[tier] as MultiMeshInstance3D).multimesh
@@ -338,8 +341,8 @@ func _build_static() -> void:
 		var cells: Array = []
 		for c in GameState.annex_cells(r + 1).slice(0, GameState.room_platforms(r + 1)):
 			cells.append(grid.cell_to_world(c))
-			glow.box(grid.cell_to_world(c) + Vector3(0, 0.19, 0), Vector3(grid.cell_size * 0.78, 0.02, grid.cell_size * 0.78), Color.WHITE)
 		Diorama.annex(annex, cells, center, grid.cell_size)
+		Diorama.annex_glow(glow, cells, grid.cell_size)
 	# Túnel de cada sala a la sala anterior más cercana
 	for n in range(1, centers.size()):
 		var best := -1

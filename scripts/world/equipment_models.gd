@@ -6,13 +6,21 @@ extends RefCounted
 ##   - Agua: depósito(s) con tuberías (las burbujas, aparte).
 ##   - Electricidad: caja con rejillas; la turbina va aparte (gira).
 ##   - Cámara de descompresión: cápsula con ojos de buey.
+## Cada equipo lleva un detalle del color de su recurso (amarillo Luz, azul Agua, naranja
+## Electricidad) para reconocerlo de lejos, y tantas marcas en el frente de la base como su tier.
 
 const LowPoly = preload("res://scripts/world/lowpoly.gd")
 
 const METAL := Color(0.5, 0.56, 0.6)
 const DARK := Color(0.22, 0.25, 0.3)
-## Los equipos son secundarios: más pequeños y con colores apagados (los corales destacan).
-const SIZE := 0.7
+## Los equipos son secundarios: colores apagados (los corales destacan), salvo el detalle del recurso.
+const SIZE := 0.95
+const RESOURCE_COLORS := {
+	"light": Color(1.0, 0.8, 0.2),
+	"water": Color(0.25, 0.62, 1.0),
+	"electricity": Color(1.0, 0.5, 0.12),
+	"rest": Color(0.35, 0.85, 0.8),
+}
 const DESATURATE := 0.55
 
 static var _cache: Dictionary = {}
@@ -51,14 +59,23 @@ static func body(data: Dictionary) -> ArrayMesh:
 	var tier := int(data.get("tier", 1))
 	var color := muted(Color.from_string(str(data.get("color", "#ffffff")), Color.WHITE))
 	var lp := LowPoly.new()
+	var res := str(data["resource"])
+	var accent: Color = RESOURCE_COLORS.get(res, Color.WHITE)
 	lp.box(Vector3(0, 0.05, 0), Vector3(1.0, 0.1, 1.0), DARK.lightened(0.25))  # losa
-	match str(data["resource"]):
+	# Ribete del color del recurso alrededor de la losa
+	lp.box(Vector3(0, 0.105, 0.47), Vector3(1.0, 0.03, 0.06), accent)
+	lp.box(Vector3(0, 0.105, -0.47), Vector3(1.0, 0.03, 0.06), accent)
+	lp.box(Vector3(0.47, 0.105, 0), Vector3(0.06, 0.03, 0.88), accent)
+	lp.box(Vector3(-0.47, 0.105, 0), Vector3(0.06, 0.03, 0.88), accent)
+	if res != "rest":
+		_tier_marks(lp, tier, accent)
+	match res:
 		"light":
-			_lamp_post(lp, tier, color)
+			_lamp_post(lp, tier, color, accent)
 		"water":
-			_filter(lp, tier, color)
+			_filter(lp, tier, color, accent)
 		"electricity":
-			_generator(lp, tier, color)
+			_generator(lp, tier, color, accent)
 		_:
 			_chamber(lp, color)
 	var mesh := lp.commit()
@@ -126,7 +143,16 @@ static func turbine(tier: int, color: Color) -> ArrayMesh:
 	return mesh
 
 
-static func _lamp_post(lp: LowPoly, tier: int, color: Color) -> void:
+## Marcas del tier: tantos tacos claros como el tier en los dos frentes visibles de la base.
+static func _tier_marks(lp: LowPoly, tier: int, accent: Color) -> void:
+	var mark := accent.lightened(0.55)
+	for k in tier:
+		var x := (k - (tier - 1) / 2.0) * 0.13
+		lp.box(Vector3(x, 0.06, 0.505), Vector3(0.07, 0.07, 0.02), mark)
+		lp.box(Vector3(0.505, 0.06, x), Vector3(0.02, 0.07, 0.07), mark)
+
+
+static func _lamp_post(lp: LowPoly, tier: int, color: Color, accent: Color) -> void:
 	var h := pole_height(tier)
 	lp.cylinder(Vector3(0, 0.1, 0), Vector3(0, h, 0), 0.07, 0.05, METAL, 6)
 	var n := heads(tier)
@@ -136,13 +162,13 @@ static func _lamp_post(lp: LowPoly, tier: int, color: Color) -> void:
 		var head := off + Vector3(0.18, h - 0.05, 0)
 		lp.cylinder(Vector3(0, h - 0.1, 0), head + Vector3(0, 0.05, 0), 0.03, 0.03, METAL, 4)
 		lp.cylinder(head + Vector3(0, 0.12, 0), head - Vector3(0, 0.08, 0), 0.08, 0.17 + tier * 0.015, color, 7)
-	if tier >= 2:
-		lp.cylinder(Vector3(0, h * 0.55, 0), Vector3(0, h * 0.55 + 0.08, 0), 0.14, 0.14, color.darkened(0.2), 8)
+		lp.cylinder(head + Vector3(0, 0.12, 0), head + Vector3(0, 0.17, 0), 0.09, 0.07, accent, 7)
+	lp.cylinder(Vector3(0, h * 0.55, 0), Vector3(0, h * 0.55 + 0.1, 0), 0.13, 0.13, accent, 8)
 	if tier >= 4:
 		lp.box(Vector3(0, 0.3, 0), Vector3(0.45, 0.35, 0.45), DARK, Basis.IDENTITY)
 
 
-static func _filter(lp: LowPoly, tier: int, color: Color) -> void:
+static func _filter(lp: LowPoly, tier: int, color: Color, accent: Color) -> void:
 	var h := 0.85 + tier * 0.12
 	var tanks := 1 + int(tier >= 3) + int(tier >= 5)
 	for k in tanks:
@@ -151,6 +177,7 @@ static func _filter(lp: LowPoly, tier: int, color: Color) -> void:
 		lp.cylinder(off + Vector3(0, 0.12, 0), off + Vector3(0, h, 0), r, r, color, 8)
 		lp.cylinder(off + Vector3(0, h, 0), off + Vector3(0, h + 0.1, 0), r * 0.9, r * 0.6, METAL, 8)
 		lp.cylinder(off + Vector3(0, 0.3, 0), off + Vector3(0, 0.36, 0), r * 1.05, r * 1.05, METAL, 8)
+		lp.cylinder(off + Vector3(0, h * 0.7, 0), off + Vector3(0, h * 0.7 + 0.1, 0), r * 1.06, r * 1.06, accent, 8)
 	lp.cylinder(Vector3(-0.35, 0.5, 0.25), Vector3(-0.55, 0.5, 0.45), 0.05, 0.05, METAL.darkened(0.1), 5)
 	lp.cylinder(Vector3(-0.55, 0.5, 0.45), Vector3(-0.55, 0.05, 0.45), 0.05, 0.05, METAL.darkened(0.1), 5)
 	lp.cylinder(Vector3(0.3, 0.35, -0.3), Vector3(0.55, 0.35, -0.5), 0.045, 0.045, METAL.darkened(0.1), 5)
@@ -158,10 +185,12 @@ static func _filter(lp: LowPoly, tier: int, color: Color) -> void:
 		lp.sphere(Vector3(0.0, h * 0.65, 0.33), Vector3(0.07, 0.07, 0.03), Color(0.95, 0.95, 0.9), 6, 2)
 
 
-static func _generator(lp: LowPoly, tier: int, color: Color) -> void:
+static func _generator(lp: LowPoly, tier: int, color: Color, accent: Color) -> void:
 	var h := 0.75 + tier * 0.1
 	lp.box(Vector3(0, 0.12 + h / 2.0, -0.05), Vector3(0.95, h, 0.75), color)
 	lp.box(Vector3(0, 0.12 + h + 0.04, -0.05), Vector3(1.0, 0.08, 0.8), color.darkened(0.25))
+	# Franja del color de la Electricidad en el frente
+	lp.box(Vector3(0, 0.12 + h * 0.8, 0.335), Vector3(0.95, 0.1, 0.02), accent)
 	for k in 3:
 		lp.box(Vector3(0.48, 0.3 + k * 0.15, -0.05), Vector3(0.02, 0.06, 0.55), DARK)
 	var hub := hub_position(tier)

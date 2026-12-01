@@ -30,7 +30,34 @@ static func rect(owner: Node, kind: String, id: String, side: float) -> TextureR
 	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_service(owner).request(kind, id, r)
+	if kind == "equipment":
+		var d: Dictionary = DataLoader.equipment_types().get(id, {})
+		if d.get("resource", "rest") != "rest":
+			r.add_child(_tier_badge(int(d.get("tier", 1)), EquipmentModels.RESOURCE_COLORS.get(d["resource"], Color.WHITE), side))
 	return r
+
+
+## Insignia "T3" en la esquina de la miniatura, del color del recurso.
+static func _tier_badge(tier: int, color: Color, side: float) -> Control:
+	var panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.04, 0.1, 0.15, 0.85)
+	sb.border_color = color
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	sb.content_margin_left = 6
+	sb.content_margin_right = 6
+	panel.add_theme_stylebox_override("panel", sb)
+	var l := Label.new()
+	l.text = "T%d" % tier
+	l.add_theme_font_size_override("font_size", int(side * 0.2))
+	l.add_theme_color_override("font_color", color.lightened(0.3))
+	panel.add_child(l)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return panel
 
 
 static var _instance: Node

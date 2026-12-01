@@ -79,7 +79,9 @@ func _rebuild() -> void:
 			if not GameState.is_built(slot):
 				continue
 			var tier := int(DataLoader.corals()[slot["coral"]]["tier"])
-			per_tier[tier] = float(per_tier.get(tier, 0.0)) + GameState.health_output(float(slot["health"]))
+			# Cada estrella (§19) atrae algún pez más: +0,25 "corales" de peces por estrella.
+			var weight := 1.0 + 0.25 * GameState.coral_stars(slot)
+			per_tier[tier] = float(per_tier.get(tier, 0.0)) + GameState.health_output(float(slot["health"])) * weight
 		for tier: int in per_tier:
 			var n := mini(MAX_PER_GROUP, int(round(float(per_tier[tier]) * FISH_PER_CORAL)) + 1)
 			groups.append([tier, r, n, false])

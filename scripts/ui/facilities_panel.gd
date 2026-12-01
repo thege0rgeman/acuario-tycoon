@@ -9,6 +9,7 @@ signal equipment_selected(type_id: String)
 
 const DataLoader = preload("res://scripts/core/data_loader.gd")
 const UI = preload("res://scripts/ui/ui_kit.gd")
+const Thumbnails = preload("res://scripts/ui/thumbnails.gd")
 const WorkshopPanel = preload("res://scripts/ui/workshop_panel.gd")
 const RoomsPanel = preload("res://scripts/ui/rooms_panel.gd")
 const SUB_TABS := ["Equipos", "Taller", "Departamentos"]
@@ -96,7 +97,7 @@ func _make_card(type_id: String, data: Dictionary, settings: Dictionary) -> Cont
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 28)
 	card.add_child(row)
-	row.add_child(UI.swatch(Color.from_string(str(data["color"]), Color.WHITE)))
+	row.add_child(Thumbnails.rect(self, "equipment", type_id, 120.0))
 
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL

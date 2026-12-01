@@ -5,6 +5,7 @@ signal coral_selected(coral_id: String)
 
 const DataLoader = preload("res://scripts/core/data_loader.gd")
 const UI = preload("res://scripts/ui/ui_kit.gd")
+const Thumbnails = preload("res://scripts/ui/thumbnails.gd")
 
 var _buttons: Dictionary = {}  # coral_id -> Button
 var _locks: Dictionary = {}  # coral_id -> Label "Requiere sala N"
@@ -55,7 +56,7 @@ func _make_card(coral_id: String, coral: Dictionary) -> Control:
 	row.add_theme_constant_override("separation", 28)
 	card.add_child(row)
 
-	row.add_child(UI.swatch(Color.from_string(str(coral["color"]), Color.WHITE)))
+	row.add_child(Thumbnails.rect(self, "coral", coral_id, 120.0))
 
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL

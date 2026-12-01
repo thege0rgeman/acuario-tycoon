@@ -416,7 +416,7 @@ nada que comprar. Sustituye a las filas de §18 donde se contradicen.
 | Plataformas obligatorias | `rooms.json` `annex_offsets` | cada equipo va en una **plataforma libre del anexo de una sala abierta**: 6 por sala, +2 por nivel de sala; máximo **12 por sala** (las casillas del anexo, fijas en el mapa). La Cámara de descompresión va en arena libre. Al abrir una sala o subirla de nivel, lo que estuviera encima de una plataforma nueva se aparta |
 | Guardados (v6) | `save_system.gd` | al cargar, cada equipo que no esté en una plataforma pasa a la libre más cercana; si no queda ninguna, se devuelve su precio entero. Los corales sin estrellas cargan con 0 |
 | Calendario A | `tests/sim_calendar.gd` | la **sala 14 pasa al día 42** (antes 41), para que la última espera (hasta la 15, día 49) sea de 7 días |
-| Objetivos desde la sala 10 | `tests/sim_calendar.gd` | **compra importante** = gasto del día ≥ **5 %** del dinero ahorrado al final del día; al menos **5 de cada 7 días** (se mira la peor semana seguida). **Dinero parado** (por encima del precio de la siguiente sala, al final del día) ≤ **2 días de ingresos** |
+| Objetivos desde la sala 10 | `tests/sim_calendar.gd` | **compra importante** = gasto del día ≥ **5 %** del dinero ahorrado al final del día; al menos **3 de cada 7 días** (Jordi aceptó bajarlo de 5 a 3: los otros días los cubren la investigación y los objetivos diarios) (se mira la peor semana seguida). **Dinero parado** (por encima del precio de la siguiente sala, al final del día) ≤ **2 días de ingresos** |
 
 Notas:
 - **Ventaja de prestigio:** los dos nodos "+1 plataforma por sala" (rama Infraestructura) pasan a ser

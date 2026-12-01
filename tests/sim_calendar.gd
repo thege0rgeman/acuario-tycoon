@@ -47,7 +47,7 @@ const ATT_SHARE := 0.8    # parte del Atractivo del día objetivo que se pide co
 ## Objetivos desde la sala 10 (§19): compra importante = gasto del día >= IMPORTANT_SHARE del
 ## dinero ahorrado; al menos IMPORTANT_DAYS de cada 7 días; dinero parado <= PARKED_DAYS días de ingresos.
 const IMPORTANT_SHARE := 0.05
-const IMPORTANT_DAYS := 5
+const IMPORTANT_DAYS := 3  # §19: aceptado 3 de 7 (Jordi); el resto, investigación y objetivos diarios
 const PARKED_DAYS := 2.0
 
 var _calibrate := ""

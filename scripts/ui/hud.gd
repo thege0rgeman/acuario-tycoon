@@ -17,7 +17,7 @@ const COLOR_WARN := UI.COLOR_WARN
 const COLOR_GOOD := UI.COLOR_ACCENT
 const TAB_TITLES := ["Construir", "Visitantes", "Mejoras", "Instalaciones"]
 ## Celdas de la segunda fila: [clave, título]. "attraction" es el Atractivo/s.
-const INFRA_CELLS := [["attraction", "ATRACTIVO/s"], ["electricity", "ELECTRICIDAD"], ["water", "AGUA"], ["light", "LUZ"]]
+const INFRA_CELLS := [["attraction", "ATRACTIVO"], ["electricity", "ELECTRICIDAD"], ["water", "AGUA"], ["light", "LUZ"]]
 const RESOURCE_NAMES := {"light": "Luz", "water": "Agua", "electricity": "Electricidad"}
 
 @onready var money_label: Label = %MoneyLabel
@@ -43,6 +43,7 @@ const RESOURCE_NAMES := {"light": "Luz", "water": "Agua", "electricity": "Electr
 var current_tab: int = -1
 var _toast_tween: Tween
 var _infra_values: Dictionary = {}  # clave -> Label con "usado / total"
+var _attraction_groups: Label       # "18 en grupos", pequeño bajo el Atractivo/s
 var _shown: Dictionary = {}         # Label -> valor que se está mostrando (números que suben)
 var _number_tweens: Dictionary = {} # Label -> Tween
 var _alert_bar: HBoxContainer       # aviso de una línea; al tocarlo se despliega AlertLabel
@@ -269,15 +270,25 @@ func _build_infra_row() -> void:
 		head.add_child(caption)
 		box.add_child(head)
 		box.add_child(value)
+		if cell[0] == "attraction":
+			value.add_theme_font_size_override("font_size", 40)
+			_attraction_groups = UI.label("", &"DimLabel", UI.COLOR_DIM)
+			_attraction_groups.add_theme_font_size_override("font_size", 22)
+			box.add_child(_attraction_groups)
+		else:
+			value.add_theme_font_size_override("font_size", 32)
 		infra_row.add_child(box)
 		_infra_values[cell[0]] = value
 
 
 func _refresh_infra() -> void:
-	# Atractivo: reservado por grupos / total
+	# Atractivo: total grande ("2,3 K/s") y lo reservado por grupos pequeño debajo
 	var cap := GameState.attraction_capacity()
 	var used := GameState.attraction_used()
-	_set_infra("attraction", used, cap)
+	var att_label: Label = _infra_values["attraction"]
+	att_label.text = "%s/s" % UI.fmt(cap)
+	att_label.add_theme_color_override("font_color", UI.COLOR_WARN if used > cap + 0.001 else UI.COLOR_ACCENT)
+	_attraction_groups.text = "%s en grupos" % UI.fmt(used)
 	for res: String in RESOURCE_NAMES:
 		_set_infra(res, GameState.resource_used(res), GameState.resource_capacity(res))
 

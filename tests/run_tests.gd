@@ -1004,6 +1004,10 @@ func _test_save_load() -> void:
 
 func _test_format() -> void:
 	check(UI.fmt(999) == "999", "formato < 1000")
-	check(UI.fmt(1500) == "1.5K", "formato K")
-	check(UI.fmt(2500000) == "2.5M", "formato M")
+	check(UI.fmt(1500) == "1,5 K", "formato K (coma decimal)")
+	check(UI.fmt(2500000) == "2,5 M", "formato M")
+	check(UI.fmt(43000) == "43,0 K", "formato 43,0 K")
+	check(UI.fmt(1e9) == "1,0 B", "formato B")
+	check(UI.fmt(0.5) == "0,5", "formato decimal < 1")
+	check(UI.fmt(999960) == "1,0 M", "999,96 K redondea a 1,0 M")
 	check(UI.fmt_time(75) == "1:15", "formato tiempo")

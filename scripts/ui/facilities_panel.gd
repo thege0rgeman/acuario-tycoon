@@ -31,9 +31,10 @@ func _ready() -> void:
 	for i in SUB_TABS.size():
 		var b := Button.new()
 		b.text = SUB_TABS[i]
-		b.clip_text = true
 		b.toggle_mode = true
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		# Ancho según el texto: "Departamentos" cabe entero
+		b.size_flags_stretch_ratio = maxf(1.0, str(SUB_TABS[i]).length() / 8.0)
 		b.custom_minimum_size = Vector2(0, 100)
 		b.pressed.connect(show_sub_tab.bind(i))
 		tabs.add_child(b)

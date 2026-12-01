@@ -11,7 +11,8 @@ const COLOR_TEXT := Color("#e6f2f8")
 const COLOR_DIM := Color("#8fb0c4")
 
 
-## 1234 -> "1.2K", 2500000 -> "2.5M"...
+## Formato español: coma decimal y espacio antes del sufijo.
+## 0.5 -> "0,5", 1234 -> "1,2 K", 43000 -> "43,0 K", 2500000 -> "2,5 M", 1e9 -> "1,0 B".
 static func fmt(v: float) -> String:
 	var suffixes := ["", "K", "M", "B", "T"]
 	var i := 0
@@ -19,13 +20,22 @@ static func fmt(v: float) -> String:
 	while x >= 1000.0 and i < suffixes.size() - 1:
 		x /= 1000.0
 		i += 1
+	# 999.96 K redondearía a "1000,0 K": se pasa al sufijo siguiente
+	if i > 0 and x >= 999.95 and i < suffixes.size() - 1:
+		x /= 1000.0
+		i += 1
 	var prefix := "-" if v < 0 else ""
 	if i == 0:
-		# Por debajo de 100 se muestra un decimal si hace falta (2.4 de Agua, 7.5 $).
+		# Por debajo de 100 se muestra un decimal si hace falta (2,4 de Agua, 7,5 $).
 		if x < 100.0 and absf(x - roundf(x)) >= 0.05:
-			return prefix + ("%.1f" % x)
+			return prefix + dec(x)
 		return prefix + str(int(round(x)))
-	return prefix + ("%.1f" % x) + suffixes[i]
+	return prefix + dec(x) + " " + suffixes[i]
+
+
+## Número con un decimal y coma: 2.45 -> "2,5".
+static func dec(x: float, decimals: int = 1) -> String:
+	return (("%." + str(decimals) + "f") % x).replace(".", ",")
 
 
 ## 75 -> "1:15", 8 -> "8 s"

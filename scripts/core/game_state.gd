@@ -221,6 +221,7 @@ func _open_next_room() -> void:
 	var cell: Array = room["reef_cell"]
 	reefs.append(_new_reef(DataLoader.room_reef_type(), Vector2i(int(cell[0]), int(cell[1]))))
 	invalidate_cache()
+	fit_equipment_to_platforms()  # una Cámara que estuviera en el anexo nuevo se aparta
 	Events.room_opened.emit(n)
 	check_stage()
 	refill_offers()
@@ -232,14 +233,22 @@ func room_level(room_number: int) -> int:
 	return int(room_levels[room_number - 1]) if room_number >= 1 and room_number <= room_levels.size() else 0
 
 
+## Precio de referencia de los niveles de una sala y de su arrecife (PROPUESTA §19): el de la
+## SIGUIENTE sala, para que mejorar compita con ahorrar. La última sala usa su propio precio.
+func level_reference_price(room_number: int) -> float:
+	var n := mini(room_number + 1, room_count())
+	return float(room_data(n).get("price", 0.0))
+
+
 ## Precio del siguiente nivel de la sala, o -1 si está al máximo (o no está abierta).
+## Nivel L (2-4) = price_next_room[L-2] x precio de la siguiente sala.
 func room_level_price(room_number: int) -> float:
 	var cfg := DataLoader.room_levels_config()
 	var level := room_level(room_number)
 	if level <= 0 or level >= int(cfg.get("max_level", 1)):
 		return -1.0
-	var mults: Array = cfg.get("level_multipliers", [1])
-	return float(cfg["base_price"]) * pow(float(cfg["growth"]), room_number - 1) * float(mults[mini(level - 1, mults.size() - 1)])
+	var fractions: Array = cfg.get("price_next_room", [0.1])
+	return float(fractions[mini(level - 1, fractions.size() - 1)]) * level_reference_price(room_number)
 
 
 func upgrade_room(room_number: int) -> bool:
@@ -248,6 +257,8 @@ func upgrade_room(room_number: int) -> bool:
 		return false
 	room_levels[room_number - 1] = room_level(room_number) + 1
 	invalidate_cache()
+	if fit_equipment_to_platforms() > 0:  # plataformas nuevas: se aparta lo que estuviera encima
+		Events.equipment_changed.emit()
 	Events.room_opened.emit(rooms_open)  # refresca paneles (plataformas, Atractivo)
 	return true
 
@@ -389,6 +400,8 @@ func is_cell_free(cell: Vector2i, ignore_equipment: int = -1) -> bool:
 			return false
 	if cell in all_room_cells():
 		return false  # reservado para el arrecife de una sala futura
+	if cell in platform_cells():
+		return false  # plataforma de equipos activa
 	var at := equipment_at(cell)
 	return at == -1 or at == ignore_equipment
 
@@ -452,23 +465,14 @@ func research_unlocked(research_id: String) -> bool:
 	return not r.is_empty() and rooms_open >= int(r.get("unlock_room", 99))
 
 
-## Precio del coral más caro desbloqueado (escala los precios con la etapa).
-func best_coral_price() -> float:
-	var best := 0.0
-	for id: String in DataLoader.corals():
-		var c: Dictionary = DataLoader.corals()[id]
-		if is_unlocked(c):
-			best = maxf(best, float(c["price"]))
-	return best
-
-
 ## Precio del siguiente nivel del arrecife, o -1 si ya está al máximo.
+## = price_next_room x precio de la sala siguiente a la del arrecife (PROPUESTA §19).
 func reef_upgrade_price(reef_index: int) -> float:
 	var levels := reef_levels(reef_index)
 	var next := reef_level(reef_index) + 1
 	if next > levels.size():
 		return -1.0
-	return float(levels[next - 1].get("price_best_coral", 0)) * best_coral_price()
+	return float(levels[next - 1].get("price_next_room", 0)) * level_reference_price(reef_index + 1)
 
 
 ## "" si se puede mejorar el arrecife, o el motivo.
@@ -503,14 +507,76 @@ func upgrade_reef(reef_index: int) -> bool:
 
 # --- Plataformas de equipos (PROPUESTA §17) --------------------------------------
 
-## Plataformas para equipos: equipment_platforms por cada sala abierta.
-## (La Cámara de descompresión no ocupa plataforma.)
+## Plataformas de una sala abierta: equipment_platforms + platforms_per_level por nivel por encima
+## del 1 (+ ventaja de prestigio), hasta las que caben en su anexo (annex_offsets).
+func room_platforms(room_number: int) -> int:
+	if room_number < 1 or room_number > rooms_open:
+		return 0
+	var per_level := int(DataLoader.room_levels_config().get("platforms_per_level", 0))
+	var n := int(room_data(room_number).get("equipment_platforms", 6)) + per_level * maxi(0, room_level(room_number) - 1)
+	n += int(perk("platforms_per_room"))
+	return mini(n, DataLoader.annex_offsets().size())
+
+
+## Casillas del anexo de equipos de una sala (todas las posibles, en orden de desbloqueo).
+func annex_cells(room_number: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var room := room_data(room_number)
+	if room.is_empty():
+		return out
+	var base := Vector2i(int(room["reef_cell"][0]), int(room["reef_cell"][1]))
+	for o: Array in DataLoader.annex_offsets():
+		out.append(base + Vector2i(int(o[0]), int(o[1])))
+	return out
+
+
+## Plataformas activas (salas abiertas, según su nivel): casillas donde se pueden poner equipos.
+func platform_cells() -> Array[Vector2i]:
+	var c: Variant = _cached("platform_cells")
+	if c != null:
+		return c
+	var out: Array[Vector2i] = []
+	for n in range(1, rooms_open + 1):
+		var cells := annex_cells(n)
+		for i in room_platforms(n):
+			out.append(cells[i])
+	return _store("platform_cells", out)
+
+
+## Plataformas para equipos (suma de las salas abiertas). La Cámara de descompresión no ocupa plataforma.
 func equipment_platforms() -> int:
 	var total := 0
-	var per_level := int(DataLoader.room_levels_config().get("platforms_per_level", 0))
-	for i in rooms_open:
-		total += int(room_data(i + 1).get("equipment_platforms", 999)) + per_level * maxi(0, room_level(i + 1) - 1)
-	return total + int(perk("platforms_per_room")) * rooms_open
+	for n in range(1, rooms_open + 1):
+		total += room_platforms(n)
+	return total
+
+
+## "" si un equipo de este tipo puede ir en esa casilla (sin mirar el dinero), o el motivo.
+## Los equipos van en una plataforma libre de una sala abierta; la Cámara, en arena libre.
+func equipment_cell_reason(type_id: String, cell: Vector2i, ignore_equipment: int = -1) -> String:
+	var data: Dictionary = DataLoader.equipment_types().get(type_id, {})
+	if data.get("resource", "") == "rest":
+		return "" if is_cell_free(cell, ignore_equipment) else "Esa casilla no está libre"
+	if not cell in platform_cells():
+		return "Los equipos van en las plataformas de las salas"
+	var at := equipment_at(cell)
+	return "" if at == -1 or at == ignore_equipment else "Esa plataforma está ocupada"
+
+
+## Plataforma libre más cercana a `near` (o la primera), o (-1, -1) si no queda ninguna.
+func free_platform_cell(near: Vector2i = Vector2i(-1, -1)) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var best_d := INF
+	for cell in platform_cells():
+		if equipment_at(cell) != -1:
+			continue
+		if near.x < 0:
+			return cell
+		var d := Vector2(cell - near).length()
+		if d < best_d:
+			best_d = d
+			best = cell
+	return best
 
 
 func platforms_used() -> int:
@@ -567,20 +633,70 @@ func place_coral(reef_index: int, slot_index: int, coral_id: String) -> bool:
 	var coral: Dictionary = DataLoader.corals()[coral_id]
 	spend_money(float(coral["price"]))
 	var build := float(coral["build_seconds"]) * maxf(0.1, 1.0 + workshop_effect("build_time") + room_effect("build_time"))
-	reefs[reef_index]["slots"][slot_index] = {"coral": coral_id, "build_left": build, "build_total": build, "health": 1.0}
+	reefs[reef_index]["slots"][slot_index] = {"coral": coral_id, "build_left": build, "build_total": build, "health": 1.0, "stars": 0}
 	invalidate_cache()
 	Events.coral_placed.emit(reef_index, slot_index)
 	return true
 
 
-func coral_recycle_refund(reef_index: int, slot_index: int) -> float:
+# --- Estrellas de coral (PROPUESTA §19) ---------------------------------------------
+
+func coral_stars(slot: Dictionary) -> int:
+	return int(slot.get("stars", 0))
+
+
+func max_coral_stars() -> int:
+	return int(DataLoader.coral_stars().get("max", 0))
+
+
+## Multiplicador de Atractivo por estrellas: 1 + attraction_bonus x estrellas.
+func star_multiplier(slot: Dictionary) -> float:
+	return 1.0 + float(DataLoader.coral_stars().get("attraction_bonus", 0.0)) * coral_stars(slot)
+
+
+## Precio de la estrella número `star` (1..max) de un coral: price_multipliers[star-1] x precio del coral.
+func star_price_for(coral_id: String, star: int) -> float:
+	var mults: Array = DataLoader.coral_stars().get("price_multipliers", [])
+	if star < 1 or star > mults.size():
+		return -1.0
+	return float(mults[star - 1]) * float(DataLoader.corals()[coral_id]["price"])
+
+
+## Precio de la siguiente estrella del coral de una ranura, o -1 (vacía o al máximo).
+func coral_star_price(reef_index: int, slot_index: int) -> float:
 	var slot := get_slot(reef_index, slot_index)
+	if slot.is_empty() or coral_stars(slot) >= max_coral_stars():
+		return -1.0
+	return star_price_for(str(slot["coral"]), coral_stars(slot) + 1)
+
+
+func upgrade_coral_star(reef_index: int, slot_index: int) -> bool:
+	var price := coral_star_price(reef_index, slot_index)
+	if price < 0.0 or not spend_money(price):
+		return false
+	var slot: Dictionary = reefs[reef_index]["slots"][slot_index]
+	slot["stars"] = coral_stars(slot) + 1
+	invalidate_cache()
+	Events.coral_placed.emit(reef_index, slot_index)
+	return true
+
+
+## Todo lo invertido en un coral: su precio y sus estrellas.
+func coral_invested(slot: Dictionary) -> float:
 	if slot.is_empty():
 		return 0.0
-	return float(DataLoader.corals()[slot["coral"]]["price"]) * econ("recycle_refund")
+	var total := float(DataLoader.corals()[slot["coral"]]["price"])
+	for k in range(1, coral_stars(slot) + 1):
+		total += star_price_for(str(slot["coral"]), k)
+	return total
 
 
-## Reciclar (esquejes): libera la ranura y devuelve recycle_refund del precio (§2, §15).
+func coral_recycle_refund(reef_index: int, slot_index: int) -> float:
+	return coral_invested(get_slot(reef_index, slot_index)) * econ("recycle_refund")
+
+
+## Reciclar (esquejes): libera la ranura y devuelve recycle_refund de todo lo invertido
+## en el coral, estrellas incluidas (§2, §15, §19).
 func recycle_coral(reef_index: int, slot_index: int) -> bool:
 	var slot := get_slot(reef_index, slot_index)
 	if slot.is_empty():
@@ -617,7 +733,7 @@ func coral_attraction(slot: Dictionary, production_mult: float = -1.0) -> float:
 		return 0.0
 	if production_mult < 0.0:
 		production_mult = production_multiplier()
-	var base := float(DataLoader.corals()[slot["coral"]]["attraction_per_second"])
+	var base := float(DataLoader.corals()[slot["coral"]]["attraction_per_second"]) * star_multiplier(slot)
 	return base * health_output(float(slot["health"])) * production_mult * (1.0 + perk("attraction"))
 
 
@@ -641,7 +757,7 @@ func nominal_attraction() -> float:
 	for reef: Dictionary in reefs:
 		for slot: Dictionary in reef["slots"]:
 			if is_built(slot):
-				total += float(DataLoader.corals()[slot["coral"]]["attraction_per_second"])
+				total += float(DataLoader.corals()[slot["coral"]]["attraction_per_second"]) * star_multiplier(slot)
 	return total
 
 
@@ -655,7 +771,7 @@ func upkeep_attraction() -> float:
 	for reef: Dictionary in reefs:
 		for slot: Dictionary in reef["slots"]:
 			if is_built(slot):
-				total += float(DataLoader.corals()[slot["coral"]]["attraction_per_second"]) * health_output(float(slot["health"]))
+				total += float(DataLoader.corals()[slot["coral"]]["attraction_per_second"]) * star_multiplier(slot) * health_output(float(slot["health"]))
 	# PROPUESTA §17: también en proporción a la penalización por exceso (paga lo que rinde).
 	return _store("upkeep_att", total * production_multiplier())
 
@@ -708,7 +824,7 @@ func equipment_data(index: int) -> Dictionary:
 
 
 func can_place_equipment(type_id: String, cell: Vector2i) -> bool:
-	return equipment_lock_reason(type_id) == "" and is_cell_free(cell)
+	return equipment_lock_reason(type_id) == "" and equipment_cell_reason(type_id, cell) == ""
 
 
 func place_equipment(type_id: String, cell: Vector2i) -> bool:
@@ -750,7 +866,7 @@ func sell_equipment(index: int) -> bool:
 
 ## Mover es gratis.
 func move_equipment(index: int, cell: Vector2i) -> bool:
-	if index < 0 or index >= equipment.size() or not is_cell_free(cell, index):
+	if index < 0 or index >= equipment.size() or equipment_cell_reason(str(equipment[index]["type"]), cell, index) != "":
 		return false
 	equipment[index]["cell"] = cell
 	Events.equipment_changed.emit()
@@ -862,7 +978,7 @@ func coral_upkeep_per_minute(coral_id: String) -> float:
 func slot_upkeep_per_minute(slot: Dictionary) -> float:
 	if not is_built(slot):
 		return 0.0
-	return coral_upkeep_per_minute(str(slot["coral"])) * health_output(float(slot["health"]))
+	return coral_upkeep_per_minute(str(slot["coral"])) * star_multiplier(slot) * health_output(float(slot["health"]))
 
 
 ## Factura por consumo: resource_bill $/min por unidad de Luz, Agua y Electricidad usada.
@@ -1123,6 +1239,7 @@ func from_dict(d: Dictionary) -> void:
 						"build_left": float(s.get("build_left", 0)),
 						"build_total": float(s.get("build_total", DataLoader.corals()[str(s["coral"])]["build_seconds"])),
 						"health": clampf(float(s.get("health", 1.0)), 0.0, 1.0),
+						"stars": clampi(int(s.get("stars", 0)), 0, max_coral_stars()),
 					}
 			reefs.append(reef)
 	if d.has("equipment"):
@@ -1166,9 +1283,81 @@ func from_dict(d: Dictionary) -> void:
 	workshop_unlocked = bool(d.get("workshop_unlocked", not staff.is_empty()))
 	workshop_seen = bool(d.get("workshop_seen", workshop_unlocked))
 	candidates = {}
+	invalidate_cache()
+	fit_equipment_to_platforms()
 	_emit_all()
 	Events.staff_changed.emit()
 	Events.workshop_changed.emit()
+
+
+## PROPUESTA §19 (también migra guardados): cada equipo debe estar en una plataforma libre de una
+## sala abierta. Los que no lo están pasan a la plataforma libre más cercana; si no queda
+## ninguna, se venden devolviendo su precio entero. Una Cámara que esté en una plataforma activa
+## pasa a la casilla de arena libre más cercana. Devuelve cuántos equipos se han movido o vendido.
+func fit_equipment_to_platforms() -> int:
+	var changed := 0
+	var valid := platform_cells()
+	var taken := {}
+	var pending: Array[int] = []
+	for i in equipment.size():
+		var e: Dictionary = equipment[i]
+		var rest: bool = DataLoader.equipment_types()[e["type"]]["resource"] == "rest"
+		var cell: Vector2i = e["cell"]
+		if rest:
+			continue
+		if cell in valid and not taken.has(cell):
+			taken[cell] = true
+		else:
+			pending.append(i)
+	var sold: Array[int] = []
+	for i in pending:
+		var from: Vector2i = equipment[i]["cell"]
+		var best := Vector2i(-1, -1)
+		var best_d := INF
+		for cell in valid:
+			if taken.has(cell):
+				continue
+			var d := Vector2(cell - from).length()
+			if d < best_d:
+				best_d = d
+				best = cell
+		if best.x >= 0:
+			equipment[i]["cell"] = best
+			taken[best] = true
+		else:
+			sold.append(i)
+		changed += 1
+	sold.reverse()
+	for i in sold:
+		money += float(equipment_data(i)["price"])
+		equipment.remove_at(i)
+	# Cámaras: fuera de los anexos y de las plataformas ocupadas.
+	for i in equipment.size():
+		var e: Dictionary = equipment[i]
+		if DataLoader.equipment_types()[e["type"]]["resource"] != "rest":
+			continue
+		if is_cell_free(e["cell"], i):
+			continue
+		var spot := _nearest_free_sand(e["cell"], i)
+		if spot.x >= 0:
+			e["cell"] = spot
+			changed += 1
+	if changed > 0:
+		invalidate_cache()
+	return changed
+
+
+func _nearest_free_sand(from: Vector2i, ignore: int) -> Vector2i:
+	var size := grid_size()
+	for radius in range(1, maxi(size.x, size.y)):
+		for dz in range(-radius, radius + 1):
+			for dx in range(-radius, radius + 1):
+				if maxi(absi(dx), absi(dz)) != radius:
+					continue
+				var c := from + Vector2i(dx, dz)
+				if is_cell_free(c, ignore):
+					return c
+	return Vector2i(-1, -1)
 
 
 ## Los empleados se guardan sin su cola de tareas (al cargar empiezan libres).

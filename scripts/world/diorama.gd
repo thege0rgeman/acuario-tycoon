@@ -5,6 +5,7 @@ extends RefCounted
 ## Todas las funciones añaden triángulos a un LowPoly en coordenadas del mundo.
 
 const LowPoly = preload("res://scripts/world/lowpoly.gd")
+const DataLoader = preload("res://scripts/core/data_loader.gd")
 
 const DOME_RADIUS := 2.35      # m (la roca mide ~4,3 m de ancho)
 const DOME_HEIGHT := 2.45
@@ -197,10 +198,9 @@ static func annex(lp: LowPoly, cells: Array, dome: Vector3, cell_size: float) ->
 	lp.quad(from + y - side, to + y - side, to + y + side, from + y + side, Color(0.45, 0.47, 0.48))
 
 
-## Casillas del anexo de equipos de una sala: 2 columnas a la derecha del arrecife, 3 filas.
+## Casillas de las 6 plataformas iniciales del anexo de una sala (data/rooms.json annex_offsets).
 static func annex_cells(reef_cell: Vector2i) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
-	for dy in range(1, 4):
-		for dx in range(2, 4):
-			out.append(reef_cell + Vector2i(dx, dy))
+	for o: Array in DataLoader.annex_offsets().slice(0, 6):
+		out.append(reef_cell + Vector2i(int(o[0]), int(o[1])))
 	return out

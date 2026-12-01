@@ -85,5 +85,17 @@
 			"color": "#3fe0ff",
 			"height": 2.0
 		}
-	]
+	],
+	"stars": {
+		"_nota": "PROPUESTA §19. Cada coral sube de 0 a 5 estrellas. +attraction_bonus de Atractivo por estrella; la estrella k cuesta price_multipliers[k-1] x precio del coral. Al reciclar se recupera recycle_refund (economy.json) de todo lo invertido.",
+		"max": 5,
+		"attraction_bonus": 0.2,
+		"price_multipliers": [
+			0.5,
+			1,
+			2,
+			4,
+			8
+		]
+	}
 }

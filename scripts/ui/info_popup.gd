@@ -22,6 +22,7 @@ var _details: Label
 var _maintain: Button
 var _move: Button
 var _remove: Button  # Reciclar (coral) o Vender (equipo)
+var _star: Button    # Mejorar estrella (coral, PROPUESTA §19)
 
 
 func _ready() -> void:
@@ -45,6 +46,12 @@ func _ready() -> void:
 	_maintain.custom_minimum_size = Vector2(0, 110)
 	_maintain.pressed.connect(_on_maintain)
 	box.add_child(_maintain)
+	_star = Button.new()
+	_star.custom_minimum_size = Vector2(0, 110)
+	_star.pressed.connect(func() -> void:
+		if GameState.upgrade_coral_star(_reef, _slot):
+			_refresh())
+	box.add_child(_star)
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 16)
 	_move = _secondary("Mover")
@@ -142,6 +149,7 @@ func _refresh_employee() -> void:
 	_move.visible = false
 	_maintain.visible = false
 	_remove.visible = false
+	_star.visible = false
 	var oxygen := float(e["oxygen"])
 	_set_health(maxf(oxygen, 0.0), "Oxígeno %d %% · %s" % [int(round(oxygen * 100.0)), StaffLogic.STATE_NAMES.get(e["state"], e["state"])])
 	_details.text = "%s · %s · %s $/min
@@ -158,7 +166,9 @@ func _refresh_coral() -> void:
 		close()
 		return
 	var coral: Dictionary = DataLoader.corals()[slot["coral"]]
-	_title.text = str(coral["name"])
+	var stars := GameState.coral_stars(slot)
+	_title.text = "%s %s" % [coral["name"], "★".repeat(stars) + "☆".repeat(GameState.max_coral_stars() - stars)]
+	_refresh_star()
 	_move.visible = false
 	_maintain.visible = true
 	_remove.visible = true
@@ -170,7 +180,7 @@ func _refresh_coral() -> void:
 		return
 	var health := float(slot["health"])
 	_set_health(health, "Salud %d %%" % int(round(health * 100.0)))
-	var base := float(coral["attraction_per_second"])
+	var base := float(coral["attraction_per_second"]) * GameState.star_multiplier(slot)
 	var real := GameState.coral_attraction(slot)
 	_details.text = "Atractivo %s/s de %s (%d %%)\nConsume Luz %s · Agua %s\nMantenimiento %s/min" % [
 		UI.fmt(real), UI.fmt(base), int(round(real / base * 100.0)) if base > 0.0 else 0,
@@ -180,6 +190,20 @@ func _refresh_coral() -> void:
 	_set_maintain(GameState.coral_maintenance_cost(_reef, _slot), health < 1.0)
 
 
+## Botón de estrella: +20 % de Atractivo por estrella (hasta 5).
+func _refresh_star() -> void:
+	var slot := GameState.get_slot(_reef, _slot)
+	var price := GameState.coral_star_price(_reef, _slot)
+	_star.visible = true
+	if price < 0.0:
+		_star.text = "Estrellas al máximo"
+		_star.disabled = true
+		return
+	var bonus := float(DataLoader.coral_stars().get("attraction_bonus", 0.0))
+	_star.text = "★%d: +%d %% Atractivo · $ %s" % [GameState.coral_stars(slot) + 1, int(round(bonus * 100.0)), UI.fmt(price)]
+	_star.disabled = not GameState.can_afford(price)
+
+
 func _refresh_equipment() -> void:
 	if _index < 0 or _index >= GameState.equipment.size():
 		close()
@@ -187,6 +211,7 @@ func _refresh_equipment() -> void:
 	var e: Dictionary = GameState.equipment[_index]
 	var data := GameState.equipment_data(_index)
 	_title.text = str(data["name"])
+	_star.visible = false
 	_move.visible = true
 	_maintain.visible = true
 	_remove.visible = true

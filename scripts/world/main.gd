@@ -54,7 +54,7 @@ func start_placing_equipment(type_id: String) -> void:
 	mode_item = type_id
 	sand_grid.set_lines_visible(true)
 	reef_view.set_annex_highlight(true)
-	hud.show_placement("Toca una casilla libre de arena para colocar: %s" % DataLoader.equipment_types()[type_id]["name"])
+	hud.show_placement("Toca una plataforma libre para colocar: %s" % DataLoader.equipment_types()[type_id]["name"])
 
 
 func start_moving_equipment(index: int) -> void:
@@ -64,7 +64,7 @@ func start_moving_equipment(index: int) -> void:
 	sand_grid.set_lines_visible(true)
 	reef_view.set_annex_highlight(true)
 	equipment_view.set_selected(index)
-	hud.show_placement("Toca una casilla libre para mover: %s (gratis)" % GameState.equipment_data(index)["name"])
+	hud.show_placement("Toca una plataforma libre para mover: %s (gratis)" % GameState.equipment_data(index)["name"])
 
 
 func stop_mode() -> void:
@@ -108,8 +108,9 @@ func _tap_place_coral(screen_pos: Vector2) -> void:
 
 func _tap_place_equipment(screen_pos: Vector2) -> void:
 	var cell := _ground_cell(screen_pos)
-	if not GameState.is_cell_free(cell):
-		hud.toast("Esa casilla no está libre", hud.COLOR_WARN)
+	var reason := GameState.equipment_cell_reason(mode_item, cell)
+	if reason != "":
+		hud.toast(reason, hud.COLOR_WARN)
 		return
 	if not GameState.place_equipment(mode_item, cell):
 		hud.toast("No tienes dinero suficiente", hud.COLOR_WARN)
@@ -122,7 +123,8 @@ func _tap_move_equipment(screen_pos: Vector2) -> void:
 	if GameState.move_equipment(moving_index, cell):
 		stop_mode()
 	else:
-		hud.toast("Esa casilla no está libre", hud.COLOR_WARN)
+		var reason := GameState.equipment_cell_reason(str(GameState.equipment[moving_index]["type"]), cell, moving_index)
+		hud.toast(reason if reason != "" else "No se puede mover ahí", hud.COLOR_WARN)
 
 
 func _tap_inspect(screen_pos: Vector2) -> void:

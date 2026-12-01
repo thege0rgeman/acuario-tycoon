@@ -137,7 +137,7 @@ func _test_state(rooms: int) -> Dictionary:
 				var type_id: String = list[mini(list.size() - 1, (r + k) % list.size())]
 				equipment.append({"type": type_id, "cell": [c.x, c.y], "health": 0.3 if (r == 1 and k == 0) else 1.0})
 		n += 1
-	equipment.append({"type": "camara_descompresion", "cell": [int(reefs[0]["cell"][0]) + 2, int(reefs[0]["cell"][1]) - 2], "health": 1.0})
+	equipment.append({"type": "camara_descompresion", "cell": [int(reefs[0]["cell"][0]) - 6, int(reefs[0]["cell"][1]) - 6], "health": 1.0})
 	var staff: Array = []
 	for i in 6:
 		var c: Array = reefs[i % reefs.size()]["cell"]

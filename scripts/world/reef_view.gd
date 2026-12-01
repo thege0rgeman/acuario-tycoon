@@ -336,7 +336,7 @@ func _build_static() -> void:
 		Diorama.dome_glass(glass, center)
 		Diorama.dome_frame(frame, center)
 		var cells: Array = []
-		for c in Diorama.annex_cells(cell):
+		for c in GameState.annex_cells(r + 1).slice(0, GameState.room_platforms(r + 1)):
 			cells.append(grid.cell_to_world(c))
 			glow.box(grid.cell_to_world(c) + Vector3(0, 0.19, 0), Vector3(grid.cell_size * 0.78, 0.02, grid.cell_size * 0.78), Color.WHITE)
 		Diorama.annex(annex, cells, center, grid.cell_size)

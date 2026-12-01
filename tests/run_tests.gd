@@ -348,17 +348,26 @@ func _test_equipment_placement() -> void:
 	check(not GameState.is_cell_free(Vector2i(-1, 0)), "no se coloca fuera de la cuadricula")
 	var m0 := GameState.money
 	var price := float(DataLoader.equipment_types()["foco_led"]["price"])
-	check(GameState.place_equipment("foco_led", Vector2i(0, 0)), "colocar un foco en casilla libre")
+	# PROPUESTA §19: los equipos solo van en plataformas libres del anexo de una sala abierta.
+	check(not GameState.place_equipment("foco_led", Vector2i(0, 0)), "un equipo no se coloca en la arena")
+	check(GameState.equipment_cell_reason("foco_led", Vector2i(0, 0)) != "", "y se explica por qué")
+	var pad := GameState.free_platform_cell()
+	check(pad in GameState.annex_cells(1), "hay plataforma libre en el anexo de la sala 1")
+	check(GameState.place_equipment("foco_led", pad), "colocar un foco en una plataforma libre")
 	check(is_equal_approx(GameState.money, m0 - price), "colocar un equipo cobra su precio")
 	check(is_equal_approx(GameState.resource_capacity("light"), 30.0), "el foco nuevo suma capacidad")
 	var m1 := GameState.money
 	var idx := GameState.equipment.size() - 1
-	check(GameState.move_equipment(idx, Vector2i(1, 0)), "mover un equipo")
+	var pad2 := GameState.free_platform_cell()
+	check(GameState.move_equipment(idx, pad2), "mover un equipo a otra plataforma")
 	check(GameState.money == m1, "mover es gratis")
-	check(not GameState.move_equipment(idx, used_cell), "no se mueve a una casilla ocupada")
-	check(GameState.move_equipment(idx, Vector2i(1, 0)), "se puede mover a su propia casilla")
+	check(not GameState.move_equipment(idx, used_cell), "no se mueve a una plataforma ocupada")
+	check(not GameState.move_equipment(idx, Vector2i(0, 0)), "no se mueve a la arena")
+	check(GameState.move_equipment(idx, pad2), "se puede mover a su propia casilla")
+	check(GameState.place_equipment("camara_descompresion", Vector2i(0, 0)), "la Cámara sí va en la arena")
+	check(not GameState.place_equipment("camara_descompresion", GameState.free_platform_cell()), "la Cámara no ocupa plataformas")
 	_fresh(0.0)
-	check(not GameState.place_equipment("foco_led", Vector2i(0, 0)), "sin dinero no se coloca")
+	check(not GameState.place_equipment("foco_led", GameState.free_platform_cell()), "sin dinero no se coloca")
 
 
 ## Test permanente (ECONOMIA.md §13): en los 3 escenarios de 30 minutos el dinero sube.
@@ -689,6 +698,7 @@ func _test_recycle_sell() -> void:
 	check(GameState.recycle_coral(0, 0), "reciclar un coral")
 	check(is_equal_approx(GameState.money, m0 + 220.0 * 0.25), "reciclar devuelve el 25 %")
 	check(GameState.get_slot(0, 0).is_empty(), "reciclar libera la ranura")
+	_test_stars()
 	var m1 := GameState.money
 	var n := GameState.equipment.size()
 	var b := _hire("tecnico")
@@ -789,10 +799,40 @@ func _test_cache() -> void:
 	check(GameState.attraction_capacity() < plain, "fuera de un tick no hay caché")
 
 
+## PROPUESTA §19: estrellas de coral.
+func _test_stars() -> void:
+	_fresh()
+	_build_corals("blando", 1)
+	var att := GameState.attraction_capacity()
+	var upkeep := GameState.upkeep_attraction()
+	check(GameState.coral_stars(GameState.get_slot(0, 0)) == 0, "un coral nuevo no tiene estrellas")
+	check(is_equal_approx(GameState.coral_star_price(0, 0), 0.5 * 220.0), "la 1.ª estrella cuesta 0,5 x el coral")
+	var m0 := GameState.money
+	check(GameState.upgrade_coral_star(0, 0), "subir una estrella")
+	check(is_equal_approx(GameState.money, m0 - 110.0), "cobra la estrella")
+	check(is_equal_approx(GameState.attraction_capacity(), att * 1.2), "+20 % de Atractivo por estrella")
+	check(is_equal_approx(GameState.upkeep_attraction(), upkeep * 1.2), "el mantenimiento sigue al Atractivo")
+	GameState.money = 1e9
+	var costs := [220.0, 440.0, 880.0, 1760.0]
+	for k in 4:
+		check(is_equal_approx(GameState.coral_star_price(0, 0), costs[k]), "estrella %d: precio" % (k + 2))
+		GameState.upgrade_coral_star(0, 0)
+	check(GameState.coral_stars(GameState.get_slot(0, 0)) == 5 and GameState.coral_star_price(0, 0) < 0.0, "5 estrellas como máximo")
+	check(is_equal_approx(GameState.attraction_capacity(), att * 2.0), "5 estrellas = x2 de Atractivo")
+	var invested := 220.0 * (1.0 + 0.5 + 1.0 + 2.0 + 4.0 + 8.0)
+	check(is_equal_approx(GameState.coral_recycle_refund(0, 0), invested * 0.25), "reciclar devuelve el 25 % de todo lo invertido")
+	check(SaveSystem.save_game(), "guardar con estrellas")
+	GameState.reset()
+	SaveSystem.load_game()
+	check(GameState.coral_stars(GameState.get_slot(0, 0)) == 5, "las estrellas se guardan")
+	SaveSystem.delete_save()
+
+
 func _test_reef_levels() -> void:
 	_fresh()
 	check(GameState.reef_level(0) == 1 and (GameState.reefs[0]["slots"] as Array).size() == 4, "nivel 1 = 4 ranuras")
-	check(is_equal_approx(GameState.reef_upgrade_price(0), 2.0 * 220.0), "nivel 2 cuesta 2 x el mejor coral (etapa 1)")
+	var room2 := float(GameState.room_data(2)["price"])
+	check(is_equal_approx(GameState.reef_upgrade_price(0), 0.10 * room2), "nivel 2 cuesta el 10 % de la sala siguiente (§19)")
 	_build_corals("blando", 4)
 	check(GameState.upgrade_reef(0), "mejorar el arrecife a nivel 2")
 	check((GameState.reefs[0]["slots"] as Array).size() == 6, "nivel 2 = 6 ranuras")
@@ -812,7 +852,12 @@ func _test_reef_levels() -> void:
 	check(GameState.upgrade_reef(0) and GameState.upgrade_reef(0), "niveles 3 y 4")
 	check((GameState.reefs[0]["slots"] as Array).size() == 10, "nivel 4 = 10 ranuras")
 	check(not GameState.upgrade_reef(0) and GameState.reef_upgrade_lock_reason(0) == "Nivel máximo", "no hay nivel 5")
-	check(is_equal_approx(GameState.reef_upgrade_price(1), 2.0 * 43000.0), "en la etapa 3 el nivel 2 cuesta 2 x coral cerebro")
+	check(is_equal_approx(GameState.reef_upgrade_price(1), 0.10 * float(GameState.room_data(3)["price"])), "el arrecife de la sala 2 usa el precio de la sala 3")
+	GameState.reefs[1]["level"] = 2
+	check(is_equal_approx(GameState.reef_upgrade_price(1), 0.25 * float(GameState.room_data(3)["price"])), "nivel 3 = 25 %")
+	GameState.reefs[1]["level"] = 3
+	check(is_equal_approx(GameState.reef_upgrade_price(1), 0.50 * float(GameState.room_data(3)["price"])), "nivel 4 = 50 %")
+	GameState.reefs[1]["level"] = 1
 	# Un buzo atiende las ranuras nuevas
 	_fresh()
 	_build_corals("blando", 4)
@@ -835,14 +880,41 @@ func _test_platforms() -> void:
 	_fresh()
 	check(GameState.equipment_platforms() == 6 and GameState.platforms_used() == 3, "sala 1: 6 plataformas, 3 ocupadas")
 	for i in 3:
-		check(GameState.place_equipment("foco_led", Vector2i(i, 0)), "colocar equipo %d" % (i + 4))
+		check(GameState.place_equipment("foco_led", GameState.free_platform_cell()), "colocar equipo %d" % (i + 4))
 	check(GameState.equipment_lock_reason("foco_led") == "Sin plataformas libres", "con 6 equipos no caben más")
-	check(not GameState.place_equipment("foco_led", Vector2i(5, 0)), "no se coloca sin plataforma")
+	check(GameState.free_platform_cell() == Vector2i(-1, -1), "no queda plataforma libre")
 	check(GameState.place_equipment("camara_descompresion", Vector2i(6, 0)), "la Cámara no ocupa plataforma")
 	GameState.sell_equipment(0)
-	check(GameState.place_equipment("foco_led", Vector2i(7, 0)), "al vender queda una plataforma libre")
+	check(GameState.place_equipment("foco_led", GameState.free_platform_cell()), "al vender queda una plataforma libre")
 	_open_rooms(2)
 	check(GameState.equipment_platforms() == 12, "cada sala da 6 plataformas más")
+	check(GameState.platforms_used() <= GameState.equipment_platforms(), "al abrir la sala, los equipos sueltos pasan a plataformas")
+	GameState.equipment = []
+	GameState.invalidate_cache()
+	var pad := GameState.free_platform_cell(Vector2i(10, 14))
+	check(pad in GameState.annex_cells(2), "la plataforma libre más cercana es la del anexo de la sala 2")
+	# Una Cámara encima de una plataforma nueva se aparta al subir la sala de nivel.
+	_fresh()
+	var extra: Vector2i = GameState.annex_cells(1)[6]
+	check(GameState.place_equipment("camara_descompresion", extra), "la Cámara puede ir donde aún no hay plataforma")
+	GameState.money = 1e9
+	GameState.upgrade_room(1)
+	check(GameState.platform_cells().has(extra) and GameState.equipment_at(extra) == -1, "al subir de nivel la sala, la Cámara deja libre la plataforma nueva")
+	check(GameState.room_platforms(1) == 8, "8 plataformas en la sala 1 de nivel 2")
+	# Migración (§19): equipos fuera de plataforma pasan a la libre más cercana; si no cabe, se devuelve su precio.
+	_fresh()
+	var d := GameState.to_dict()
+	var eq: Array = d["equipment"]
+	eq[0]["cell"] = [0, 0]
+	for i in 5:
+		eq.append({"type": "foco_led", "cell": [i, 1], "health": 1.0})
+	var m0 := float(d["money"])
+	GameState.from_dict(d)
+	var ok := true
+	for e: Dictionary in GameState.equipment:
+		ok = ok and GameState.platform_cells().has(e["cell"])
+	check(ok and GameState.equipment.size() == 6, "migración: los 6 equipos que caben quedan en plataformas")
+	check(is_equal_approx(GameState.money, m0 + 2.0 * float(DataLoader.equipment_types()["foco_led"]["price"])), "los que no caben se devuelven a precio completo")
 
 
 ## PROPUESTA §17: con exceso de Luz/Agua el mantenimiento y la factura bajan (nunca atasca).
@@ -867,14 +939,19 @@ func _test_room_levels_marketing() -> void:
 	_fresh()
 	_build_corals("blando", 4)
 	var att := GameState.attraction_capacity()
-	check(GameState.room_level(1) == 1 and is_equal_approx(GameState.room_level_price(1), 500.0), "sala 1: nivel 1, el nivel 2 cuesta 500")
+	var next_price := float(GameState.room_data(2)["price"])
+	check(GameState.room_level(1) == 1 and is_equal_approx(GameState.room_level_price(1), 0.10 * next_price), "sala 1: el nivel 2 cuesta el 10 % de la sala 2 (§19)")
 	GameState.money = 1e6
 	check(GameState.upgrade_room(1), "subir la sala 1 a nivel 2")
 	check(is_equal_approx(GameState.attraction_capacity(), att * 1.1), "+10 %% de Atractivo de la sala")
 	check(GameState.equipment_platforms() == 8, "+2 plataformas por nivel")
-	check(GameState.upgrade_room(1) and GameState.upgrade_room(1) and not GameState.upgrade_room(1), "4 niveles como máximo")
+	check(is_equal_approx(GameState.room_level_price(1), 0.25 * next_price), "nivel 3 = 25 % de la sala siguiente")
+	check(GameState.upgrade_room(1) and is_equal_approx(GameState.room_level_price(1), 0.50 * next_price), "nivel 4 = 50 %")
+	check(GameState.upgrade_room(1) and not GameState.upgrade_room(1), "4 niveles como máximo")
 	_open_rooms(2)
-	check(is_equal_approx(GameState.room_level_price(2), 500.0 * 3.2), "el precio escala con la sala")
+	check(is_equal_approx(GameState.room_level_price(2), 0.10 * float(GameState.room_data(3)["price"])), "el precio sigue a la sala siguiente")
+	var last := GameState.room_count()
+	check(is_equal_approx(GameState.level_reference_price(last), float(GameState.room_data(last)["price"])), "la última sala usa su propio precio")
 	var ticket := GameState.ticket_income_per_minute()
 	var price := GameState.marketing_price()
 	check(GameState.buy_marketing() and is_equal_approx(GameState.ticket_income_per_minute(), ticket * 1.02), "marketing: +2 %% de taquilla")

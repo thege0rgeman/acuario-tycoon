@@ -20,6 +20,8 @@ extends RefCounted
 ##   - Compra mejoras del taller que cuesten menos de 5 min de ingreso.
 ##   - PROPUESTA §18: sube niveles de sala y la Campaña de marketing si se amortizan en
 ##     < PATIENCE min (o si necesita plataformas), salvo que esté ahorrando para la sala.
+##   - PROPUESTA §19: sube estrellas de coral (+20 % de Atractivo cada una) con el mismo criterio
+##     de paciencia, y pone cada equipo en una plataforma libre (la más cercana a su sala).
 ##   - Cuenta en `purchases` cada decisión en la que ha gastado dinero (para medir días sin compras).
 
 const DataLoader = preload("res://scripts/core/data_loader.gd")
@@ -38,9 +40,10 @@ const FIRE_RATIO := 0.2
 const CORALS_PER_DIVER := 8
 const EQUIPMENT_PER_TECH := 10
 
-var _cell_cursor := 0
 ## Calibración: se comporta como si siempre le faltara Atractivo (crece en cuanto puede).
 var always_grow := false
+## Calibración: las salas las abre el calendario, no el bot.
+var auto_open := true
 ## Minutos que faltan para la siguiente sala, si los fija la simulación (calibración: hasta la
 ## fecha del calendario). Si es < 0, se estiman como (precio - dinero) / ingreso neto.
 var minutes_to_next_room := -1.0
@@ -54,13 +57,12 @@ var spent := 0.0
 
 func setup() -> void:
 	GameState.reset()
-	_cell_cursor = 0
 
 
 ## Una decisión del bot (llamar cada DECISION_SECONDS).
 func decide() -> void:
 	var before := GameState.money
-	if GameState.room_lock_reason() == "":
+	if auto_open and GameState.room_lock_reason() == "":
 		money_before_open = GameState.money
 		GameState.open_room()
 	accept_groups()
@@ -71,6 +73,7 @@ func decide() -> void:
 		_upgrade_reefs()
 		_buy_corals()
 		_upgrade_rooms()
+		_buy_stars()
 		_buy_marketing()
 	_ensure_infrastructure()
 	_recover()
@@ -123,6 +126,32 @@ func _upgrade_rooms() -> void:
 		if best < 0 or best_payback >= patience():
 			return
 		GameState.upgrade_room(best)
+
+
+## Estrellas de coral: la que antes se amortiza, mientras sea en menos de patience() min.
+func _buy_stars() -> void:
+	for attempt in 20:
+		var best := Vector2i(-1, -1)
+		var best_payback := INF
+		var mult := GameState.production_multiplier()
+		var bonus := float(DataLoader.coral_stars().get("attraction_bonus", 0.0))
+		for r in GameState.reefs.size():
+			var room_mult := GameState.room_attraction_multiplier(r + 1)
+			for s in (GameState.reefs[r]["slots"] as Array).size():
+				var price := GameState.coral_star_price(r, s)
+				if price < 0.0 or price > GameState.money:
+					continue
+				var slot := GameState.get_slot(r, s)
+				if not GameState.is_built(slot):
+					continue
+				var gain := _gain(str(slot["coral"])) * bonus * room_mult * mult
+				var payback := price / maxf(gain, 1e-9)
+				if payback < best_payback:
+					best_payback = payback
+					best = Vector2i(r, s)
+		if best.x < 0 or best_payback >= patience():
+			return
+		GameState.upgrade_coral_star(best.x, best.y)
 
 
 func _buy_marketing() -> void:
@@ -281,7 +310,7 @@ func _buy_corals() -> void:
 			var c: Dictionary = DataLoader.corals()[id]
 			if not GameState.is_unlocked(c) or int(c["tier"]) <= old_tier:
 				continue
-			var gain := _gain(id) - (_gain(str(slot["coral"])) if replacing else 0.0)
+			var gain := _gain(id) - (_gain(str(slot["coral"])) * GameState.star_multiplier(slot) if replacing else 0.0)
 			if gain <= 0.0:
 				continue
 			var refund := GameState.coral_recycle_refund(target.x, target.y) if replacing else 0.0
@@ -414,7 +443,7 @@ func _ensure_infrastructure() -> void:
 			for i in int(cover["count"]):
 				if _free_platforms() <= 0 and not _make_room_for(str(cover["type"])):
 					break
-				var cell := _free_cell()
+				var cell := GameState.free_platform_cell()
 				if cell.x < 0 or not GameState.place_equipment(str(cover["type"]), cell):
 					break
 				placed += 1
@@ -444,18 +473,6 @@ func _make_room_for(type_id: String) -> bool:
 	if worst < 0:
 		return false
 	return GameState.sell_equipment(worst)
-
-
-func _free_cell() -> Vector2i:
-	var size := GameState.grid_size()
-	var total := size.x * size.y
-	for i in total:
-		var idx := (_cell_cursor + i) % total
-		var cell := Vector2i(idx % size.x, idx / size.x)
-		if GameState.is_cell_free(cell):
-			_cell_cursor = idx
-			return cell
-	return Vector2i(-1, -1)
 
 
 # --- Plantilla y taller ---------------------------------------------------------

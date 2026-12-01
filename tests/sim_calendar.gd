@@ -38,12 +38,17 @@ const TARGETS := {
 ##   B: cumple "ninguna espera de más de 5 días" (la sala 15 llega hacia el día 39).
 const SCHEDULES := {
 	"A": {2: [1, 8], 3: [1, 14], 4: [1, 19], 5: [1, 23], 6: [2, 19], 7: [3, 19], 8: [4, 23], 9: [8, 19],
-		10: [13, 19], 11: [20, 19], 12: [27, 19], 13: [34, 19], 14: [41, 19], 15: [49, 19]},
+		10: [13, 19], 11: [20, 19], 12: [27, 19], 13: [34, 19], 14: [42, 19], 15: [49, 19]},
 	"B": {2: [1, 8], 3: [1, 14], 4: [1, 19], 5: [1, 23], 6: [2, 19], 7: [3, 19], 8: [4, 23], 9: [8, 19],
 		10: [13, 19], 11: [18, 19], 12: [23, 19], 13: [28, 19], 14: [33, 19], 15: [38, 19]},
 }
 const SAVE_SHARE := 0.5   # parte del ingreso entre salas que se pide como precio
 const ATT_SHARE := 0.8    # parte del Atractivo del día objetivo que se pide como mínimo
+## Objetivos desde la sala 10 (§19): compra importante = gasto del día >= IMPORTANT_SHARE del
+## dinero ahorrado; al menos IMPORTANT_DAYS de cada 7 días; dinero parado <= PARKED_DAYS días de ingresos.
+const IMPORTANT_SHARE := 0.05
+const IMPORTANT_DAYS := 5
+const PARKED_DAYS := 2.0
 
 var _calibrate := ""
 var _out := ""
@@ -73,7 +78,6 @@ func _ready() -> void:
 			_ck_path = arg.substr(13)
 	if _calibrate != "":
 		note = "CALIBRACIÓN con el calendario " + _calibrate + note
-		_lock_rooms()
 	if note != "":
 		print("Modo: " + note)
 	var t0 := Time.get_ticks_msec()
@@ -118,10 +122,10 @@ func _run(resume: Dictionary) -> Dictionary:
 	_bot = Bot.new()
 	_bot.setup()
 	_bot.always_grow = _calibrate != ""
-	if _calibrate != "":
-		_lock_rooms()  # bot.setup() reinicia la partida, pero no los datos
+	_bot.auto_open = _calibrate == ""  # calibración: las salas las abre el calendario
 	var r := {"day": 0, "sim_seconds": 0.0, "calib": [], "opened": {}, "opened_active": {}, "snapshots": {},
 		"purchases_by_day": {}, "spent_by_day": {}, "money_by_day": {}, "money_at_open": {},
+		"earned_by_day": {}, "parked_by_day": {},
 		"active_minutes": 0.0, "last_end": -1.0}
 	if resume.is_empty():
 		_sim_seconds = 0.0
@@ -131,11 +135,9 @@ func _run(resume: Dictionary) -> Dictionary:
 			r["opened"][n] = 8.0 * 3600.0
 	else:
 		GameState.from_dict(resume["state"])
-		if _calibrate != "":
-			_lock_rooms()
 		for k: String in ["day", "sim_seconds", "calib", "active_minutes", "last_end"]:
 			r[k] = resume[k]
-		for k: String in ["opened", "opened_active", "snapshots", "purchases_by_day", "spent_by_day", "money_by_day", "money_at_open"]:
+		for k: String in ["opened", "opened_active", "snapshots", "purchases_by_day", "spent_by_day", "money_by_day", "money_at_open", "earned_by_day", "parked_by_day"]:
 			r[k] = _int_keys(resume.get(k, {}))
 		_sim_seconds = float(r["sim_seconds"])
 		_calib = r["calib"]
@@ -149,6 +151,7 @@ func _run(resume: Dictionary) -> Dictionary:
 			break
 		var purchases_before := _bot.purchases
 		var spent_before := _bot.spent
+		var earned_before := GameState.total_earned
 		for h: int in SESSIONS:
 			var start := (day - 1) * 86400.0 + h * 3600.0
 			if float(r["last_end"]) >= 0.0:
@@ -174,6 +177,9 @@ func _run(resume: Dictionary) -> Dictionary:
 		r["purchases_by_day"][day] = _bot.purchases - purchases_before
 		r["spent_by_day"][day] = _bot.spent - spent_before
 		r["money_by_day"][day] = GameState.money
+		r["earned_by_day"][day] = GameState.total_earned - earned_before
+		var nxt := GameState.next_room()
+		r["parked_by_day"][day] = maxf(0.0, GameState.money - (float(GameState.room_data(nxt)["price"]) if nxt > 0 else 0.0))
 		print("[día %d] salas %d · $ %s · Atractivo %s/s · neto %s/min · plantilla %d (sueldo base %s) · equipos %d · marketing %d · compras %d ($ %s)" % [
 			day, GameState.rooms_open, _fmt(GameState.money), _fmt(GameState.attraction_capacity()), _fmt(GameState.net_per_minute()),
 			GameState.staff.size(), _fmt(GameState.salary_base), GameState.equipment.size(), GameState.marketing_level,
@@ -299,22 +305,52 @@ func _report(res: Dictionary) -> void:
 				empty.append(str(d))
 		print("Días sin ninguna compra entre la sala 10 (día %d) y la 15 (día %d): %d de %d%s" % [
 			d10, d15, empty.size(), d15 - d10 + 1, (" (días " + ", ".join(empty) + ")") if not empty.is_empty() else ""])
-		var small: Array[String] = []
+		# Compras importantes (§19): gasto del día >= IMPORTANT_SHARE del dinero ahorrado al final del día.
 		var sbd: Dictionary = res["spent_by_day"]
 		var mbd: Dictionary = res["money_by_day"]
+		var important := {}
+		var imp_list: Array[String] = []
 		for d in range(d10, d15 + 1):
-			if float(sbd.get(d, 0.0)) < 0.01 * float(mbd.get(d, 0.0)):
-				small.append(str(d))
-		print("Días sin compras importantes (gasto del día < 1 %% del dinero ahorrado) entre la sala 10 y la 15: %d de %d%s" % [
-			small.size(), d15 - d10 + 1, (" (días " + ", ".join(small) + ")") if not small.is_empty() else ""])
+			var spent_d := float(sbd.get(d, 0.0))
+			important[d] = spent_d > 0.0 and spent_d >= IMPORTANT_SHARE * float(mbd.get(d, 0.0))
+			if important[d]:
+				imp_list.append(str(d))
+		print("Días con compra importante (gasto del día >= %d %% de lo ahorrado) entre la sala 10 y la 15: %d de %d (días %s)" % [
+			int(IMPORTANT_SHARE * 100.0), imp_list.size(), d15 - d10 + 1, ", ".join(imp_list)])
+		var worst_week := 7
+		var worst_start := d10
+		for d in range(d10, d15 - 5):
+			var n_imp := 0
+			for k in 7:
+				if important.get(d + k, false):
+					n_imp += 1
+			if n_imp < worst_week:
+				worst_week = n_imp
+				worst_start = d
+		print("Peor semana (7 días seguidos): %d días con compra importante (días %d-%d) · objetivo >= %d: %s" % [
+			worst_week, worst_start, worst_start + 6, IMPORTANT_DAYS, "cumple" if worst_week >= IMPORTANT_DAYS else "NO cumple"])
+		# Dinero parado al final del día (por encima del precio de la siguiente sala) frente a los ingresos del día.
+		var ebd: Dictionary = res["earned_by_day"]
+		var pkd: Dictionary = res["parked_by_day"]
+		var over: Array[String] = []
+		var worst_ratio := 0.0
+		var worst_day := d10
+		for d in range(d10, d15 + 1):
+			var ratio := float(pkd.get(d, 0.0)) / maxf(1.0, float(ebd.get(d, 0.0)))
+			if ratio > worst_ratio:
+				worst_ratio = ratio
+				worst_day = d
+			if ratio > PARKED_DAYS:
+				over.append(str(d))
+		print("Dinero parado al final del día: máximo %.2f días de ingresos (día %d) · objetivo <= %.0f: %s%s" % [
+			worst_ratio, worst_day, PARKED_DAYS, "cumple" if over.is_empty() else "NO cumple",
+			(" (días " + ", ".join(over) + ")") if not over.is_empty() else ""])
 	# Dinero justo antes de abrir cada sala: "ahorrado" (hasta el precio) y "parado" (lo que sobra).
 	var mao: Dictionary = res["money_at_open"]
 	print("sala	ahorrado para la sala	parado (por encima del precio)")
 	for n in range(2, GameState.room_count() + 1):
 		if mao.has(n):
 			var price := float(GameState.room_data(n)["price"])
-			if price >= 1e29:
-				price = 0.0  # calibración: la sala la abre el calendario
 			var before := float(mao[n])
 			print("%d	%s	%s" % [n, _fmt(minf(before, price)), _fmt(maxf(0.0, before - price))])
 
@@ -393,18 +429,6 @@ func _spend_pearls(pearls_total: int, bought: Array) -> void:
 
 # --- Calibración ------------------------------------------------------------------
 
-## Copia de rooms.json con todas las salas inalcanzables para el bot (las abre el calendario).
-func _lock_rooms() -> void:
-	var data: Dictionary = DataLoader.load_json(DataLoader.ROOMS).duplicate(true)
-	for room: Dictionary in data["rooms"]:
-		if not room.has("_orig_price"):
-			room["_orig_price"] = room["price"]
-			room["_orig_att"] = room["min_attraction"]
-		room["price"] = 1e30
-		room["min_attraction"] = 0
-	DataLoader._cache[DataLoader.ROOMS] = data
-
-
 func _calibration_open(day: int, hour: int) -> void:
 	var n := GameState.next_room()
 	if n < 0:
@@ -417,10 +441,7 @@ func _calibration_open(day: int, hour: int) -> void:
 	_bot.money_before_open = GameState.money
 	_calib.append({"room": n, "sim_seconds": _sim_seconds, "income": GameState.net_per_minute(), "attraction": GameState.attraction_capacity(),
 		"money": GameState.money, "earned": GameState.total_earned})
-	var room := GameState.room_data(n)
-	room["price"] = 0
-	GameState.open_room()
-	room["price"] = 1e30
+	GameState._open_next_room()
 
 
 ## Propuesta: precio = dinero que se acumula sin gastar entre salas + SAVE_SHARE x lo que se gasta

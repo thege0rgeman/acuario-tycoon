@@ -2,7 +2,7 @@ extends Node
 ## Guardado local en JSON con versión de formato para futuras migraciones.
 
 const DataLoader = preload("res://scripts/core/data_loader.gd")
-const SAVE_VERSION := 5
+const SAVE_VERSION := 6
 
 var save_path: String = "user://save.json"
 var enabled: bool = true  # los tests lo desactivan para no tocar la partida real
@@ -74,6 +74,8 @@ static func migrate(data: Dictionary) -> Dictionary:
 	# v2 -> v3: sin equipos ni salud; from_dict pone los equipos iniciales y salud 100 %.
 	# v3 -> v4: sin empleados ni taller; from_dict los deja vacíos.
 	# v4 -> v5: la cuadrícula pasa de 20x20 a 30x30 centrada: todo se desplaza +5 casillas.
+	# v5 -> v6 (PROPUESTA §19): estrellas de coral (0 si faltan) y plataformas obligatorias:
+	#   GameState.from_dict recoloca cada equipo en la plataforma libre más cercana.
 	if version < 5 and data.has("state"):
 		var st: Dictionary = data["state"]
 		for r: Dictionary in st.get("reefs", []):

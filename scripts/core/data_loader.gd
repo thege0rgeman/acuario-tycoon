@@ -64,6 +64,16 @@ static func room_levels_config() -> Dictionary:
 	return load_json(ROOMS).get("room_levels", {"max_level": 1})
 
 
+## Plataformas del anexo de equipos, relativas a reef_cell, en orden de desbloqueo (PROPUESTA §19).
+static func annex_offsets() -> Array:
+	return load_json(ROOMS).get("annex_offsets", [[2, 1], [3, 1], [2, 2], [3, 2], [2, 3], [3, 3]])
+
+
+## Estrellas de coral (PROPUESTA §19).
+static func coral_stars() -> Dictionary:
+	return load_json(CORALS).get("stars", {"max": 0})
+
+
 static func room_reef_type() -> String:
 	return str(load_json(ROOMS).get("reef_type", "arrecife_basico"))
 

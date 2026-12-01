@@ -13,25 +13,25 @@
 			"levels": [
 				{
 					"slots": 4,
-					"price_best_coral": 0
+					"price_next_room": 0
 				},
 				{
 					"slots": 6,
-					"price_best_coral": 2
+					"price_next_room": 0.1
 				},
 				{
 					"slots": 8,
-					"price_best_coral": 4,
-					"requires_research": "densidad_arrecife"
+					"requires_research": "densidad_arrecife",
+					"price_next_room": 0.25
 				},
 				{
 					"slots": 10,
-					"price_best_coral": 8,
-					"requires_research": "densidad_arrecife"
+					"requires_research": "densidad_arrecife",
+					"price_next_room": 0.5
 				}
 			],
 			"layout_rows": 2
 		}
 	],
-	"_fuente": "docs/ECONOMIA.md §17 (PROPUESTA). Nivel N: ranuras y precio = price_best_coral x precio del mejor coral desbloqueado."
+	"_fuente": "docs/ECONOMIA.md §17 y §19 (PROPUESTA). Nivel N: ranuras; precio = price_next_room x precio de la sala siguiente a la del arrecife."
 }

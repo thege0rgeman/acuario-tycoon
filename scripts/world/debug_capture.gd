@@ -2,14 +2,14 @@ extends Node
 ## Herramienta de depuración: monta una partida de prueba con N salas llenas (sin tocar la
 ## partida guardada), hace capturas desde varias cámaras y mide los FPS. Luego se cierra.
 ## Ejecutar (con ventana, no headless):
-##   godot --path . res://scenes/debug/capture.tscn -- --shots=C:/ruta/carpeta [--rooms=6] [--prefix=parte1]
-## Escribe parte1_*.png y parte1_fps.txt en la carpeta.
+##   godot --path . res://scenes/debug/capture.tscn -- [--shots=C:/ruta/carpeta] [--rooms=6] [--prefix=parte1]
+## Escribe parte1_*.png y parte1_fps.txt en la carpeta (por defecto, capturas/ del proyecto).
 
 const DataLoader = preload("res://scripts/core/data_loader.gd")
 const MainScene = preload("res://scenes/main.tscn")
 const ROLES := ["buzo", "tecnico", "guia"]
 
-var _dir := ""
+var _dir := ProjectSettings.globalize_path("res://capturas")  # en .gitignore
 var _rooms := 6
 var _prefix := "captura"
 var _main: Node3D
@@ -37,8 +37,14 @@ func _run() -> void:
 	var reef0: Vector3 = grid.cell_to_world(GameState.reefs[0]["cell"]) + Vector3(1, 0, 1)
 	var last: Vector3 = grid.cell_to_world(GameState.reefs[GameState.reefs.size() - 1]["cell"]) + Vector3(1, 0, 1)
 	var eq: Vector3 = grid.cell_to_world(GameState.equipment[0]["cell"])
+	# Vista general: centro de todas las salas, incluida la siguiente (fantasma)
+	var sum := Vector3.ZERO
+	var count := mini(GameState.rooms_open + 1, GameState.room_count())
+	for n in range(1, count + 1):
+		var c: Array = GameState.room_data(n)["reef_cell"]
+		sum += grid.cell_to_world(Vector2i(int(c[0]), int(c[1]))) + Vector3(1, 0, 1)
 	var shots := [
-		["general", Vector3(reef0.x - 2.0, 0, reef0.z - 2.0), 46.0],
+		["general", sum / count, 46.0],
 		["arrecife", reef0, 13.0],
 		["equipos", eq, 10.0],
 		["sala_ultima", last, 18.0],

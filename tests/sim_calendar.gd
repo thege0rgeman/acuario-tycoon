@@ -51,6 +51,11 @@ var _expeditions := 1
 var _sim_seconds := 0.0  # segundos simulados (activos + offline)
 var _calib: Array = []   # [{room, sim_seconds, income, attraction}]
 var _bot: Bot
+var _ck_path := ""
+var _exp_n := 1
+var _pearls_total := 0
+var _bought: Array = []  # nodos comprados: [[rama, posición], ...]
+var _summary: Array[String] = []
 
 
 func _ready() -> void:
@@ -64,63 +69,90 @@ func _ready() -> void:
 			_out = arg.substr(6)
 		elif arg.begins_with("--expeditions="):
 			_expeditions = maxi(1, int(arg.substr(14)))
+		elif arg.begins_with("--checkpoint="):
+			_ck_path = arg.substr(13)
 	if _calibrate != "":
-		note = "CALIBRACIÓN con el calendario " + _calibrate
+		note = "CALIBRACIÓN con el calendario " + _calibrate + note
 		_lock_rooms()
 	if note != "":
 		print("Modo: " + note)
 	var t0 := Time.get_ticks_msec()
-	var pearls_total := 0
-	var bought: Array = []  # nodos comprados: [[rama, posición], ...]
-	var summary: Array[String] = []
-	for exp_n in range(1, _expeditions + 1):
+	var ck := _load_checkpoint()
+	_pearls_total = int(ck.get("pearls_total", 0))
+	_bought = ck.get("bought", [])
+	_summary = []
+	for line in ck.get("summary", []):
+		_summary.append(str(line))
+	GameState.perks = ck.get("perks", {})
+	var first_exp := int(ck.get("exp_n", 1))
+	for exp_n in range(first_exp, _expeditions + 1):
+		_exp_n = exp_n
 		print("")
 		print("===== Expedición %d =====" % exp_n)
 		if exp_n > 1:
-			print("Perlas negras acumuladas: %d · ventajas: %s" % [pearls_total, JSON.stringify(GameState.perks)])
-		var result := _run()
+			print("Perlas negras acumuladas: %d · ventajas: %s" % [_pearls_total, JSON.stringify(GameState.perks)])
+		var result := _run(ck.get("run", {}) if exp_n == first_exp else {})
 		_report(result)
 		var earned: float = result["total_earned"]
 		var pearls := _pearls_for(earned)
-		summary.append("Expedición %d: sala 15 el día %s · dinero total ganado %s · %d perlas al reiniciar" % [
+		_summary.append("Expedición %d: sala 15 el día %s · dinero total ganado %s · %d perlas al reiniciar" % [
 			exp_n, ("%.1f" % result["day15"]) if result["day15"] > 0.0 else "—", _fmt(earned), pearls])
 		if exp_n < _expeditions:
-			pearls_total += pearls
-			_spend_pearls(pearls_total, bought)
+			_pearls_total += pearls
+			_spend_pearls(_pearls_total, _bought)
+			_save_checkpoint({"exp_n": exp_n + 1})
 	print("")
-	for line in summary:
+	for line in _summary:
 		print(line)
 	print("Simulación: %.0f s reales" % ((Time.get_ticks_msec() - t0) / 1000.0))
 	if _calibrate != "":
 		_write_proposal()
+	if _ck_path != "":
+		_save_checkpoint({"finished": true})
 	get_tree().quit()
 
 
-## Una partida completa. Devuelve {opened, opened_active, snapshots, purchases_by_day, total_earned, day15}.
-func _run() -> Dictionary:
-	_sim_seconds = 0.0
-	_calib = []
+## Una partida completa (o su continuación desde un punto de guardado).
+## Devuelve {opened, opened_active, snapshots, purchases_by_day, spent_by_day, money_by_day, money_at_open, total_earned, day15}.
+func _run(resume: Dictionary) -> Dictionary:
 	_bot = Bot.new()
 	_bot.setup()
 	_bot.always_grow = _calibrate != ""
 	if _calibrate != "":
 		_lock_rooms()  # bot.setup() reinicia la partida, pero no los datos
-	_calib.append({"room": 1, "sim_seconds": 0.0, "income": GameState.net_per_minute(), "attraction": 0.0})
-	var opened := {}  # sala -> segundo real (desde las 0:00 del día 1)
-	for n in range(1, GameState.rooms_open + 1):
-		opened[n] = 8.0 * 3600.0
-	var opened_active := {}
-	var snapshots := {}
-	var purchases_by_day := {}
-	var active_minutes := 0.0
-	var last_end := -1.0
-	var done := false
-	for day in range(1, MAX_DAYS + 1):
+	var r := {"day": 0, "sim_seconds": 0.0, "calib": [], "opened": {}, "opened_active": {}, "snapshots": {},
+		"purchases_by_day": {}, "spent_by_day": {}, "money_by_day": {}, "money_at_open": {},
+		"active_minutes": 0.0, "last_end": -1.0}
+	if resume.is_empty():
+		_sim_seconds = 0.0
+		_calib = [{"room": 1, "sim_seconds": 0.0, "income": GameState.net_per_minute(), "attraction": 0.0,
+			"money": GameState.money, "earned": GameState.total_earned}]
+		for n in range(1, GameState.rooms_open + 1):
+			r["opened"][n] = 8.0 * 3600.0
+	else:
+		GameState.from_dict(resume["state"])
+		if _calibrate != "":
+			_lock_rooms()
+		for k: String in ["day", "sim_seconds", "calib", "active_minutes", "last_end"]:
+			r[k] = resume[k]
+		for k: String in ["opened", "opened_active", "snapshots", "purchases_by_day", "spent_by_day", "money_by_day", "money_at_open"]:
+			r[k] = _int_keys(resume.get(k, {}))
+		_sim_seconds = float(r["sim_seconds"])
+		_calib = r["calib"]
+		_bot.purchases = int(resume["bot_purchases"])
+		_bot.spent = float(resume["bot_spent"])
+		print("Continuando desde el punto de guardado: fin del día %d" % int(r["day"]))
+	var opened: Dictionary = r["opened"]
+	var done := GameState.rooms_open >= GameState.room_count()
+	for day in range(int(r["day"]) + 1, MAX_DAYS + 1):
+		if done:
+			break
 		var purchases_before := _bot.purchases
+		var spent_before := _bot.spent
 		for h: int in SESSIONS:
 			var start := (day - 1) * 86400.0 + h * 3600.0
-			if last_end >= 0.0:
-				_offline(minf(start - last_end, _offline_cap()))
+			if float(r["last_end"]) >= 0.0:
+				_offline(minf(start - float(r["last_end"]), _offline_cap()))
 			for sec in SESSION_SECONDS:
 				if sec % Bot.DECISION_SECONDS == 0:
 					if _calibrate != "":
@@ -128,26 +160,71 @@ func _run() -> Dictionary:
 					_bot.decide()
 					if not opened.has(GameState.rooms_open):
 						opened[GameState.rooms_open] = start + sec
-						opened_active[GameState.rooms_open] = active_minutes + sec / 60.0
+						r["opened_active"][GameState.rooms_open] = float(r["active_minutes"]) + sec / 60.0
+						r["money_at_open"][GameState.rooms_open] = GameState.money
 				Economy.tick_interval = TICK_ACTIVE
 				Economy.advance(TICK_ACTIVE)
 				_sim_seconds += TICK_ACTIVE
-			last_end = start + SESSION_SECONDS
-			active_minutes += SESSION_SECONDS / 60.0
+			r["last_end"] = start + SESSION_SECONDS
+			r["active_minutes"] = float(r["active_minutes"]) + SESSION_SECONDS / 60.0
 			if GameState.rooms_open >= GameState.room_count():
 				done = true
 				break
-		purchases_by_day[day] = _bot.purchases - purchases_before
-		print("[día %d] salas %d · $ %s · Atractivo %s/s · neto %s/min · plantilla %d (sueldo base %s) · equipos %d · marketing %d · compras %d" % [
+		r["purchases_by_day"][day] = _bot.purchases - purchases_before
+		r["spent_by_day"][day] = _bot.spent - spent_before
+		r["money_by_day"][day] = GameState.money
+		print("[día %d] salas %d · $ %s · Atractivo %s/s · neto %s/min · plantilla %d (sueldo base %s) · equipos %d · marketing %d · compras %d ($ %s)" % [
 			day, GameState.rooms_open, _fmt(GameState.money), _fmt(GameState.attraction_capacity()), _fmt(GameState.net_per_minute()),
-			GameState.staff.size(), _fmt(GameState.salary_base), GameState.equipment.size(), GameState.marketing_level, purchases_by_day[day]])
+			GameState.staff.size(), _fmt(GameState.salary_base), GameState.equipment.size(), GameState.marketing_level,
+			r["purchases_by_day"][day], _fmt(r["spent_by_day"][day])])
 		if day in SNAPSHOT_DAYS:
-			snapshots[day] = Report.snapshot()
-		if done:
-			break
-	var day15 := float(opened[15]) / 86400.0 + 1.0 if opened.has(15) else -1.0
-	return {"opened": opened, "opened_active": opened_active, "snapshots": snapshots,
-		"purchases_by_day": purchases_by_day, "total_earned": GameState.total_earned, "day15": day15}
+			r["snapshots"][day] = Report.snapshot()
+		r["day"] = day
+		r["sim_seconds"] = _sim_seconds
+		r["calib"] = _calib
+		_save_checkpoint({"exp_n": _exp_n, "run": _run_checkpoint(r)})
+	r["total_earned"] = GameState.total_earned
+	r["day15"] = float(opened[15]) / 86400.0 + 1.0 if opened.has(15) else -1.0
+	return r
+
+
+# --- Punto de guardado (para continuar si el PC se suspende o se corta) -----------
+
+func _run_checkpoint(r: Dictionary) -> Dictionary:
+	var out := r.duplicate()
+	out["state"] = GameState.to_dict()
+	out["bot_purchases"] = _bot.purchases
+	out["bot_spent"] = _bot.spent
+	return out
+
+
+func _save_checkpoint(extra: Dictionary) -> void:
+	if _ck_path == "":
+		return
+	var data := {"pearls_total": _pearls_total, "bought": _bought, "summary": _summary, "perks": GameState.perks}
+	data.merge(extra, true)
+	var tmp := _ck_path + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	f.store_string(JSON.stringify(data))
+	f.close()
+	DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(_ck_path))
+
+
+func _load_checkpoint() -> Dictionary:
+	if _ck_path == "" or not FileAccess.file_exists(_ck_path):
+		return {}
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(_ck_path))
+	if not data is Dictionary or data.get("finished", false):
+		return {}
+	print("Punto de guardado encontrado: %s" % _ck_path)
+	return data
+
+
+static func _int_keys(d: Dictionary) -> Dictionary:
+	var out := {}
+	for k in d:
+		out[int(k)] = d[k]
+	return out
 
 
 func _report(res: Dictionary) -> void:
@@ -198,6 +275,20 @@ func _report(res: Dictionary) -> void:
 				empty.append(str(d))
 		print("Días sin ninguna compra entre la sala 10 (día %d) y la 15 (día %d): %d de %d%s" % [
 			d10, d15, empty.size(), d15 - d10 + 1, (" (días " + ", ".join(empty) + ")") if not empty.is_empty() else ""])
+		var small: Array[String] = []
+		var sbd: Dictionary = res["spent_by_day"]
+		var mbd: Dictionary = res["money_by_day"]
+		for d in range(d10, d15 + 1):
+			if float(sbd.get(d, 0.0)) < 0.01 * float(mbd.get(d, 0.0)):
+				small.append(str(d))
+		print("Días sin compras importantes (gasto del día < 1 %% del dinero ahorrado) entre la sala 10 y la 15: %d de %d%s" % [
+			small.size(), d15 - d10 + 1, (" (días " + ", ".join(small) + ")") if not small.is_empty() else ""])
+	var mao: Dictionary = res["money_at_open"]
+	var parts: Array[String] = []
+	for n in range(2, GameState.room_count() + 1):
+		if mao.has(n):
+			parts.append("%d: %s" % [n, _fmt(float(mao[n]))])
+	print("Dinero sin gastar justo después de abrir cada sala: " + " · ".join(parts))
 
 
 ## Límite offline supuesto (investigación de la Fase 4b) + horas de prestigio.
@@ -295,14 +386,16 @@ func _calibration_open(day: int, hour: int) -> void:
 		return
 	if n == 2 and _sim_seconds < 480.0:
 		return  # la sala 2, hacia el minuto 8 de la primera sesión
-	_calib.append({"room": n, "sim_seconds": _sim_seconds, "income": GameState.net_per_minute(), "attraction": GameState.attraction_capacity()})
+	_calib.append({"room": n, "sim_seconds": _sim_seconds, "income": GameState.net_per_minute(), "attraction": GameState.attraction_capacity(),
+		"money": GameState.money, "earned": GameState.total_earned})
 	var room := GameState.room_data(n)
 	room["price"] = 0
 	GameState.open_room()
 	room["price"] = 1e30
 
 
-## Propuesta: precio = SAVE_SHARE x ingreso medio entre salas x minutos simulados entre salas;
+## Propuesta: precio = dinero que se acumula sin gastar entre salas + SAVE_SHARE x lo que se gasta
+## (ganado - acumulado). Así, si al final no hay nada que comprar, la sala pide todo lo ahorrado.
 ## Atractivo mínimo = ATT_SHARE x Atractivo en el día objetivo. Redondeo a 2 cifras.
 func _write_proposal() -> void:
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/rooms.json"))
@@ -313,9 +406,9 @@ func _write_proposal() -> void:
 	for i in range(1, _calib.size()):
 		var prev: Dictionary = _calib[i - 1]
 		var cur: Dictionary = _calib[i]
-		var minutes := (float(cur["sim_seconds"]) - float(prev["sim_seconds"])) / 60.0
-		var income := (maxf(0.0, float(prev["income"])) + maxf(0.0, float(cur["income"]))) / 2.0
-		var price := _round2(SAVE_SHARE * income * minutes)
+		var saved := maxf(0.0, float(cur["money"]) - float(prev["money"]))
+		var spent := maxf(0.0, float(cur["earned"]) - float(prev["earned"]) - saved)
+		var price := _round2(saved + SAVE_SHARE * spent)
 		var att := _round2(ATT_SHARE * float(cur["attraction"]))
 		var room: Dictionary = data["rooms"][int(cur["room"]) - 1]
 		print("%d\t%s\t%s\t%s\t%s" % [cur["room"], _fmt(float(room["price"])), _fmt(price), _fmt(float(room["min_attraction"])), _fmt(att)])

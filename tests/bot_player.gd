@@ -43,6 +43,8 @@ var _cell_cursor := 0
 var always_grow := false
 ## Número de decisiones con alguna compra (abrir sala, corales, equipos, mejoras, contratar...).
 var purchases := 0
+## Dinero gastado en todo menos abrir salas y mantenimiento manual (corales, equipos, mejoras, plantilla...).
+var spent := 0.0
 
 
 func setup() -> void:
@@ -71,6 +73,7 @@ func decide() -> void:
 	_buy_upgrades()
 	if bought or GameState.money < before:
 		purchases += 1
+	spent += maxf(0.0, before - GameState.money)
 
 
 ## Valor por minuto de 1 Atractivo/s extra sin mantenimiento (bonus de nivel de sala).

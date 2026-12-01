@@ -12,6 +12,11 @@ static func apply_overrides() -> String:
 			var path := arg.substr(8)
 			DataLoader._cache[DataLoader.ROOMS] = DataLoader.load_json(path)
 			note = "salas de %s" % path
+		elif arg.begins_with("--marketing-growth="):
+			var econ: Dictionary = DataLoader.load_json(DataLoader.ECONOMY).duplicate(true)
+			econ["marketing_price_growth"] = float(arg.substr(19))
+			DataLoader._cache[DataLoader.ECONOMY] = econ
+			note += " · marketing x%s por nivel" % arg.substr(19)
 	return note
 
 

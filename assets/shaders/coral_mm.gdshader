@@ -24,7 +24,7 @@ void fragment() {
 	vec3 base = pow(COLOR.rgb, vec3(2.2));
 	// Más saturados que el resto de la escena: los corales son los protagonistas.
 	float lum = dot(base, vec3(0.3, 0.59, 0.11));
-	base = max(mix(vec3(lum), base, 1.35), vec3(0.0));
+	base = max(mix(vec3(lum), base, 1.6), vec3(0.0));
 	vec3 c = mix(base, bleach_color, v_bleach);
 	c *= 1.0 - v_building * 0.55;
 	ALBEDO = c;
@@ -32,5 +32,5 @@ void fragment() {
 	float beat = mix(1.0, 0.55 + 0.45 * sin(TIME * 2.2 + v_phase), pulse);
 	float tip = clamp(COLOR.a, 0.0, 1.0);
 	EMISSION = base * glow * beat * (1.0 - v_bleach) * (1.0 - v_building) * (0.4 + tip);
-	EMISSION += c * 0.1 * (1.0 - v_building);
+	EMISSION += c * 0.16 * (1.0 - v_building);
 }

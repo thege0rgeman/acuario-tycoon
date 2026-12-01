@@ -4,7 +4,7 @@ shader_type spatial;
 
 uniform vec3 caustic_color : source_color = vec3(0.6, 0.95, 0.95);
 // Tono frío y apagado (fondo marino) sobre el color de data/config.json
-uniform vec3 sea_tint = vec3(0.62, 0.74, 0.74);
+uniform vec3 sea_tint = vec3(0.4, 0.53, 0.58);
 uniform float desaturate = 0.45;
 uniform float caustic_strength = 0.09;
 uniform float caustic_scale = 0.95;

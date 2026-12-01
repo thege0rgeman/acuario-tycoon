@@ -5,7 +5,7 @@ render_mode blend_mix, depth_draw_never, cull_back, shadows_disabled;
 
 uniform vec3 tint : source_color = vec3(0.6, 0.9, 1.0);
 uniform float base_alpha = 0.05;
-uniform float rim_alpha = 0.35;
+uniform float rim_alpha = 0.62;
 uniform float ghost = 0.0;
 
 varying float height;
@@ -20,6 +20,7 @@ void fragment() {
 	ROUGHNESS = 0.05;
 	SPECULAR = 0.8;
 	float a = base_alpha + fres * rim_alpha;
+	EMISSION = tint * fres * 0.18;  // borde de la cúpula visible también en la penumbra
 	if (ghost > 0.5) {
 		float scan = smoothstep(0.92, 1.0, sin(height * 6.0 - TIME * 1.5) * 0.5 + 0.5);
 		EMISSION = tint * (fres * 0.6 + scan * 0.4);

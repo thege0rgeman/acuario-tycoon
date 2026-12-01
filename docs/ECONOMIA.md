@@ -395,7 +395,7 @@ mientras ahorra para la siguiente sala.
 | Marea | +1 h offline · empezar con 2.000 $ · empezar con la sala 2 abierta · +1 h offline · empezar con 50.000 $ · +1 h offline |
 | Visitantes | +5 % pago de grupos · Autoaceptar desde el inicio · +5 % taquilla · +1 ranura de grupo · +5 % pago de grupos · +5 % taquilla |
 | Corales | +5 % Atractivo (× 6) |
-| Infraestructura | +5 % capacidad de equipos · +1 plataforma por sala · +5 % capacidad · +1 plataforma por sala · +5 % capacidad · +5 % capacidad |
+| Infraestructura | +5 % capacidad de equipos · +10 % capacidad · +5 % capacidad · +10 % capacidad · +5 % capacidad · +5 % capacidad (§19: las "+1 plataforma por sala" pasan a +10 %) |
 | Personal | −5 % sueldos (× 6) |
 
 - **Objetivo de duración:** 1.ª partida ~7 semanas, 2.ª ~4, 3.ª ~3.
@@ -419,8 +419,10 @@ nada que comprar. Sustituye a las filas de §18 donde se contradicen.
 | Objetivos desde la sala 10 | `tests/sim_calendar.gd` | **compra importante** = gasto del día ≥ **5 %** del dinero ahorrado al final del día; al menos **5 de cada 7 días** (se mira la peor semana seguida). **Dinero parado** (por encima del precio de la siguiente sala, al final del día) ≤ **2 días de ingresos** |
 
 Notas:
-- **Ventaja de prestigio "+1 plataforma por sala"** (§18, rama Infraestructura): con 12 plataformas como máximo por sala,
-  solo sirve mientras la sala no está en nivel 4. Hay que decidir si se cambia por otra ventaja (pendiente de Jordi).
+- **Ventaja de prestigio:** los dos nodos "+1 plataforma por sala" (rama Infraestructura) pasan a ser
+  **"+10 % de capacidad de todos los equipos"** cada uno (decisión de Jordi; con 12 plataformas como máximo por sala no cabían).
+- **Calendario A corregido** (decisión de Jordi): sala 9 el día 9, **sala 10 el día 14** y después cada 7 días
+  (11 → día 21, 12 → 28, 13 → 35, 14 → 42, 15 → 49). Con la 10 el día 13 no caben cinco esperas de 7 días hasta el 49.
 - **Bot:** sube estrellas con la misma regla de paciencia que el resto (se amortiza en menos de la mitad del tiempo que
   falta para la siguiente sala, mínimo 45 min); pone cada equipo en la plataforma libre que toque.
 - **Calibración:** como el precio de los niveles depende del de la sala siguiente, se calibra con los precios de la ronda

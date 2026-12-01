@@ -46,9 +46,9 @@
 			"name": "Infraestructura",
 			"nodes": [
 				{"text": "+5 % capacidad de equipos", "perk": "capacity", "value": 0.05},
-				{"text": "+1 plataforma de equipos por sala", "perk": "platforms_per_room", "value": 1},
+				{"text": "+10 % capacidad de todos los equipos", "perk": "capacity", "value": 0.10},
 				{"text": "+5 % capacidad de equipos", "perk": "capacity", "value": 0.05},
-				{"text": "+1 plataforma de equipos por sala", "perk": "platforms_per_room", "value": 1},
+				{"text": "+10 % capacidad de todos los equipos", "perk": "capacity", "value": 0.10},
 				{"text": "+5 % capacidad de equipos", "perk": "capacity", "value": 0.05},
 				{"text": "+5 % capacidad de equipos", "perk": "capacity", "value": 0.05}
 			]

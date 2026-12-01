@@ -56,7 +56,7 @@ var salary_base: float = 0.0
 var total_earned: float = 0.0
 ## Ventajas permanentes de las expediciones (prestigio, §16/§18). No se reinician con reset().
 ## Claves: attraction, ticket, group_payment, salary (fracciones), capacity, group_slots,
-## platforms_per_room, start_rooms, start_money. Provisional: la fase de prestigio las guardará.
+## start_rooms, start_money. Provisional: la fase de prestigio las guardará.
 var perks: Dictionary = {}
 
 ## Caché de cálculos derivados durante un tick (Economy la activa). Fuera de un tick
@@ -508,13 +508,12 @@ func upgrade_reef(reef_index: int) -> bool:
 # --- Plataformas de equipos (PROPUESTA §17) --------------------------------------
 
 ## Plataformas de una sala abierta: equipment_platforms + platforms_per_level por nivel por encima
-## del 1 (+ ventaja de prestigio), hasta las que caben en su anexo (annex_offsets).
+## del 1, hasta las que caben en su anexo (annex_offsets).
 func room_platforms(room_number: int) -> int:
 	if room_number < 1 or room_number > rooms_open:
 		return 0
 	var per_level := int(DataLoader.room_levels_config().get("platforms_per_level", 0))
 	var n := int(room_data(room_number).get("equipment_platforms", 6)) + per_level * maxi(0, room_level(room_number) - 1)
-	n += int(perk("platforms_per_room"))
 	return mini(n, DataLoader.annex_offsets().size())
 
 

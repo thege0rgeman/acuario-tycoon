@@ -53,6 +53,7 @@ func start_placing_equipment(type_id: String) -> void:
 	mode = Mode.PLACE_EQUIPMENT
 	mode_item = type_id
 	sand_grid.set_lines_visible(true)
+	reef_view.set_annex_highlight(true)
 	hud.show_placement("Toca una casilla libre de arena para colocar: %s" % DataLoader.equipment_types()[type_id]["name"])
 
 
@@ -61,6 +62,7 @@ func start_moving_equipment(index: int) -> void:
 	mode = Mode.MOVE_EQUIPMENT
 	moving_index = index
 	sand_grid.set_lines_visible(true)
+	reef_view.set_annex_highlight(true)
 	equipment_view.set_selected(index)
 	hud.show_placement("Toca una casilla libre para mover: %s (gratis)" % GameState.equipment_data(index)["name"])
 
@@ -71,6 +73,7 @@ func stop_mode() -> void:
 	moving_index = -1
 	reef_view.set_highlight(false)
 	sand_grid.set_lines_visible(false)
+	reef_view.set_annex_highlight(false)
 	equipment_view.set_selected(-1)
 	hud.hide_placement()
 

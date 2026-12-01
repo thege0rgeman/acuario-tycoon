@@ -8,13 +8,11 @@ const LowPoly = preload("res://scripts/world/lowpoly.gd")
 const CoralModels = preload("res://scripts/world/coral_models.gd")
 const CORAL_SHADER = preload("res://assets/shaders/coral.gdshader")
 const GLASS_SHADER = preload("res://assets/shaders/glass.gdshader")
+const Diorama = preload("res://scripts/world/diorama.gd")
 
 const FOOTPRINT := 0.85        # parte del ancho de la ranura que ocupa el coral
 const GROW_SPEED := 6.0        # rapidez con la que el coral alcanza su tamaño
-const DOME_RADIUS := 2.95      # m (el arrecife mide 4 x 4 m)
-const DOME_HEIGHT := 2.7
-const ROCK_COLOR := Color(0.42, 0.38, 0.35)
-const MOSS_COLOR := Color(0.36, 0.5, 0.34)
+const DOME_RADIUS := Diorama.DOME_RADIUS
 
 var grid: Node3D  # SandGrid
 var _slot_markers: Array = []  # [reef][slot] -> MeshInstance3D
@@ -24,6 +22,7 @@ var _coral_material: ShaderMaterial
 var _marker_material: StandardMaterial3D
 var _marker_glow: StandardMaterial3D
 var _highlight := false
+var _annex_glow: MeshInstance3D  # plataformas de equipos resaltadas al colocar equipos
 var _rng := RandomNumberGenerator.new()
 
 
@@ -57,6 +56,7 @@ func rebuild() -> void:
 	_targets.clear()
 	for r in GameState.reefs.size():
 		_build_reef(r)
+	_build_static()
 	var next := GameState.next_room()
 	if next > 0:
 		_build_ghost(next)
@@ -200,14 +200,6 @@ func pick_slot(camera: Camera3D, screen_pos: Vector2) -> Vector2i:
 
 func _build_reef(r: int) -> void:
 	var reef: Dictionary = GameState.reefs[r]
-	var top := reef_top(r)
-	var center := _room_center(reef["cell"])
-	var rock := MeshInstance3D.new()
-	rock.mesh = _rock_mesh(top, r)
-	rock.material_override = LowPoly.vertex_color_material()
-	rock.position = center
-	add_child(rock)
-	add_child(_dome(center, false))
 
 	var markers: Array = []
 	var corals: Array = []
@@ -237,71 +229,72 @@ func _build_reef(r: int) -> void:
 	_coral_meshes.append(corals)
 
 
-## Roca low-poly: cuadrado redondeado irregular con la cara de arriba casi plana y algo de musgo.
-func _rock_mesh(top: float, seed: int) -> ArrayMesh:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 500 + seed
-	var lp := LowPoly.new()
-	var n := 16
-	var half: float = grid.cell_size  # el arrecife mide 2 x 2 casillas
-	var top_pts: Array[Vector3] = []
-	var bottom_pts: Array[Vector3] = []
-	for i in n:
-		var a := TAU * i / n
-		# Cuadrado redondeado (superelipse) con irregularidades
-		var c := cos(a)
-		var sn := sin(a)
-		var k := pow(pow(absf(c), 4.0) + pow(absf(sn), 4.0), -0.25)
-		var r := half * 1.06 * k + rng.randf_range(-0.08, 0.1)
-		top_pts.append(Vector3(c * r, top + rng.randf_range(-0.04, 0.05), sn * r))
-		var rb := r * 1.12 + rng.randf_range(0.0, 0.15)
-		bottom_pts.append(Vector3(c * rb, -0.12, sn * rb))
-	var center_top := Vector3(0, top + 0.02, 0)
-	var inner: Array[Vector3] = []
-	for i in n:
-		var p := top_pts[i] * Vector3(0.55, 1.0, 0.55)
-		p.y = top + rng.randf_range(0.0, 0.05)
-		inner.append(p)
-	for i in n:
-		var j := (i + 1) % n
-		var shade := rng.randf_range(-0.04, 0.04)
-		var col_in := (MOSS_COLOR if rng.randf() < 0.15 else ROCK_COLOR).lightened(0.1 + shade)
-		var col_out := (MOSS_COLOR if rng.randf() < 0.22 else ROCK_COLOR).lightened(0.06 + rng.randf_range(-0.04, 0.04))
-		lp.tri_facing(center_top, inner[i], inner[j], col_in)
-		lp.tri_facing(inner[i], top_pts[i], top_pts[j], col_out)
-		lp.tri_facing(inner[i], top_pts[j], inner[j], col_out.darkened(0.03))
-		var side_col := ROCK_COLOR.darkened(0.15 + shade)
-		# Laterales en dos bandas, con un bisel intermedio
-		var mid_i := top_pts[i].lerp(bottom_pts[i], 0.5) + Vector3(top_pts[i].x, 0, top_pts[i].z).normalized() * 0.08
-		var mid_j := top_pts[j].lerp(bottom_pts[j], 0.5) + Vector3(top_pts[j].x, 0, top_pts[j].z).normalized() * 0.08
-		var out := (top_pts[i] + top_pts[j]) * 0.5
-		out.y = 0.0
-		lp.tri_facing(top_pts[i], mid_i, mid_j, side_col.lightened(0.05), out)
-		lp.tri_facing(top_pts[i], mid_j, top_pts[j], side_col.lightened(0.05), out)
-		lp.tri_facing(mid_i, bottom_pts[i], bottom_pts[j], side_col, out)
-		lp.tri_facing(mid_i, bottom_pts[j], mid_j, side_col, out)
-	# Piedras sueltas alrededor
-	for i in 5:
-		var a := rng.randf() * TAU
-		var d := half * 1.35 + rng.randf_range(0.0, 0.5)
-		var s := rng.randf_range(0.12, 0.28)
-		lp.sphere(Vector3(cos(a) * d, s * 0.3, sin(a) * d), Vector3(s, s * 0.7, s), ROCK_COLOR.darkened(rng.randf_range(0.0, 0.2)), 5, 3, s * 0.2, i)
-	return lp.commit()
+## Piezas fijas de todas las salas abiertas, juntas en pocas mallas (diorama.gd):
+## rocas, algas y anémonas, cúpulas, túneles entre salas y anexos de equipos.
+func _build_static() -> void:
+	var rocks := LowPoly.new()
+	var decor := LowPoly.new()
+	var glass := LowPoly.new()
+	var frame := LowPoly.new()
+	var annex := LowPoly.new()
+	var glow := LowPoly.new()
+	var centers: Array[Vector3] = []
+	for r in GameState.reefs.size():
+		var cell: Vector2i = GameState.reefs[r]["cell"]
+		var center := _room_center(cell)
+		centers.append(center)
+		var top := reef_top(r)
+		Diorama.rock(rocks, center, top, r)
+		Diorama.decor(decor, center, top, r)
+		Diorama.dome_glass(glass, center)
+		Diorama.dome_frame(frame, center)
+		var cells: Array = []
+		for c in Diorama.annex_cells(cell):
+			cells.append(grid.cell_to_world(c))
+			glow.box(grid.cell_to_world(c) + Vector3(0, 0.19, 0), Vector3(grid.cell_size * 0.78, 0.02, grid.cell_size * 0.78), Color.WHITE)
+		Diorama.annex(annex, cells, center, grid.cell_size)
+	# Túnel de cada sala a la sala anterior más cercana
+	for n in range(1, centers.size()):
+		var best := -1
+		for m in n:
+			if best < 0 or centers[m].distance_to(centers[n]) < centers[best].distance_to(centers[n]):
+				best = m
+		if best >= 0 and centers[best].distance_to(centers[n]) <= grid.cell_size * 4.5:
+			Diorama.tunnel(glass, frame, centers[best], centers[n])
+	_add_static(rocks.commit(), LowPoly.vertex_color_material(), true)
+	var decor_mi := _add_static(decor.commit(), _coral_material, false)
+	decor_mi.set_instance_shader_parameter("sway", 1.4)
+	var glass_mat := ShaderMaterial.new()
+	glass_mat.shader = GLASS_SHADER
+	_add_static(glass.commit(), glass_mat, false)
+	_add_static(frame.commit(), LowPoly.vertex_color_material(0.4), false)
+	_add_static(annex.commit(), LowPoly.vertex_color_material(), false)
+	_annex_glow = _add_static(glow.commit(), _marker_glow, false)
+	_annex_glow.visible = false
 
 
-## Cúpula de cristal con nervios metálicos (o fantasma, para la siguiente sala).
+func _add_static(mesh: ArrayMesh, mat: Material, shadows: bool) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	if not shadows:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return mi
+
+
+## Resalta las plataformas de los anexos (al colocar o mover equipos).
+func set_annex_highlight(enabled: bool) -> void:
+	if _annex_glow != null:
+		_annex_glow.visible = enabled
+
+
+## Cúpula fantasma de la siguiente sala.
 func _dome(center: Vector3, ghost: bool) -> Node3D:
-	var node := Node3D.new()
-	node.position = center
+	var lp := LowPoly.new()
+	Diorama.dome_glass(lp, center)
 	var glass := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = 1.0
-	sphere.height = 2.0
-	sphere.is_hemisphere = true
-	sphere.radial_segments = 20
-	sphere.rings = 6
-	glass.mesh = sphere
-	glass.scale = Vector3(DOME_RADIUS, DOME_HEIGHT, DOME_RADIUS)
+	glass.mesh = lp.commit()
 	var mat := ShaderMaterial.new()
 	mat.shader = GLASS_SHADER
 	if ghost:
@@ -311,32 +304,4 @@ func _dome(center: Vector3, ghost: bool) -> Node3D:
 		mat.set_shader_parameter("rim_alpha", 0.45)
 	glass.material_override = mat
 	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.add_child(glass)
-	if not ghost:
-		var frame := MeshInstance3D.new()
-		frame.mesh = _dome_frame()
-		frame.material_override = LowPoly.vertex_color_material(0.4)
-		frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.add_child(frame)
-	return node
-
-
-## Nervios de la cúpula: anillo en la base y 6 meridianos.
-func _dome_frame() -> ArrayMesh:
-	var lp := LowPoly.new()
-	var metal := Color(0.55, 0.62, 0.68)
-	var ring := 20
-	for i in ring:
-		var a1 := TAU * i / ring
-		var a2 := TAU * (i + 1) / ring
-		lp.box((Vector3(cos(a1), 0, sin(a1)) + Vector3(cos(a2), 0, sin(a2))) * 0.5 * DOME_RADIUS + Vector3(0, 0.06, 0),
-			Vector3(0.14, 0.12, DOME_RADIUS * TAU / ring + 0.02), metal.darkened(0.2), Basis(Vector3.UP, -(a1 + a2) * 0.5))
-	for m in 6:
-		var a := TAU * m / 6.0 + PI / 6.0
-		var prev := Vector3(cos(a) * DOME_RADIUS, 0, sin(a) * DOME_RADIUS)
-		for k in range(1, 7):
-			var phi := PI / 2.0 * k / 6.0
-			var p := Vector3(cos(a) * cos(phi) * DOME_RADIUS, sin(phi) * DOME_HEIGHT, sin(a) * cos(phi) * DOME_RADIUS)
-			lp.cylinder(prev, p, 0.035, 0.035, metal, 4)
-			prev = p
-	return lp.commit()
+	return glass

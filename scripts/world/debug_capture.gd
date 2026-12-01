@@ -7,6 +7,7 @@ extends Node
 
 const DataLoader = preload("res://scripts/core/data_loader.gd")
 const MainScene = preload("res://scenes/main.tscn")
+const Diorama = preload("res://scripts/world/diorama.gd")
 const ROLES := ["buzo", "tecnico", "guia"]
 
 var _dir := ProjectSettings.globalize_path("res://capturas")  # en .gitignore
@@ -116,17 +117,16 @@ func _test_state(rooms: int) -> Dictionary:
 				slot["build_left"] = 0.5  # construyéndose
 			slots.append(slot)
 		reefs.append({"type": DataLoader.room_reef_type(), "cell": cell, "level": 4, "slots": slots})
-		# Equipos alrededor del arrecife (anillo de casillas)
-		var ring: Array = []
-		for dx in range(-1, 3):
-			ring.append([int(cell[0]) + dx, int(cell[1]) - 1])
-			ring.append([int(cell[0]) + dx, int(cell[1]) + 2])
+		# Equipos en el anexo de 6 plataformas de la sala (2 de cada recurso)
+		var annex := Diorama.annex_cells(Vector2i(int(cell[0]), int(cell[1])))
+		var k_pos := 0
 		for res: String in ["light", "water", "electricity"]:
 			var list: Array = eq_by_res[res]
 			for k in 2:
-				var pos: Array = ring[(["light", "water", "electricity"].find(res) * 2 + k) % ring.size()]
+				var c: Vector2i = annex[k_pos]
+				k_pos += 1
 				var type_id: String = list[mini(list.size() - 1, (r + k) % list.size())]
-				equipment.append({"type": type_id, "cell": pos, "health": 0.3 if (r == 1 and k == 0) else 1.0})
+				equipment.append({"type": type_id, "cell": [c.x, c.y], "health": 0.3 if (r == 1 and k == 0) else 1.0})
 		n += 1
 	equipment.append({"type": "camara_descompresion", "cell": [int(reefs[0]["cell"][0]) + 2, int(reefs[0]["cell"][1]) - 2], "health": 1.0})
 	var staff: Array = []

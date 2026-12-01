@@ -4,7 +4,7 @@ extends RefCounted
 ##   - Abre la siguiente sala en cuanto puede.
 ##   - Acepta la oferta que más paga entre las que caben; si no cabe ninguna, renueva.
 ##   - Llena cada ranura vacía con el coral que mejor se amortiza (coral + equipos que necesite),
-##     si se amortiza en < PATIENCE min. Si le falta Atractivo para la siguiente sala, compra el
+##     si se amortiza en < patience() min (la mitad del tiempo que falta para la siguiente sala, mínimo 45). Si le falta Atractivo para la siguiente sala, compra el
 ##     que más Atractivo da de los que puede pagar. Sin ranuras libres, sustituye el coral de peor
 ##     tier por uno mejor con el mismo criterio (reciclando el viejo).
 ##   - Compra equipos para que Luz, Agua y Electricidad no pasen del 100 %: la opción más
@@ -30,7 +30,7 @@ const DECISION_SECONDS := 5
 const UTIL := 0.7
 const TAQ := 0.35
 const UPKEEP := 0.30
-const PATIENCE := 45.0
+const PATIENCE := 45.0  # paciencia mínima (min)
 const GROUP_BONUS := [1.0, 1.1, 1.2, 1.3, 1.4, 1.5]
 const MAX_UNITS := 3
 const SAVE_MINUTES := 30.0
@@ -41,6 +41,11 @@ const EQUIPMENT_PER_TECH := 10
 var _cell_cursor := 0
 ## Calibración: se comporta como si siempre le faltara Atractivo (crece en cuanto puede).
 var always_grow := false
+## Minutos que faltan para la siguiente sala, si los fija la simulación (calibración: hasta la
+## fecha del calendario). Si es < 0, se estiman como (precio - dinero) / ingreso neto.
+var minutes_to_next_room := -1.0
+## Dinero justo antes de abrir la última sala (para separar "ahorrado" de "parado").
+var money_before_open := 0.0
 ## Número de decisiones con alguna compra (abrir sala, corales, equipos, mejoras, contratar...).
 var purchases := 0
 ## Dinero gastado en todo menos abrir salas y mantenimiento manual (corales, equipos, mejoras, plantilla...).
@@ -56,6 +61,7 @@ func setup() -> void:
 func decide() -> void:
 	var before := GameState.money
 	if GameState.room_lock_reason() == "":
+		money_before_open = GameState.money
 		GameState.open_room()
 	accept_groups()
 	_manual_maintenance()
@@ -74,6 +80,19 @@ func decide() -> void:
 	if bought or GameState.money < before:
 		purchases += 1
 	spent += maxf(0.0, before - GameState.money)
+
+
+## Paciencia (min) de un jugador real: compra una mejora si se amortiza en menos de la mitad del
+## tiempo que le falta para la siguiente sala, con un mínimo de PATIENCE.
+func patience() -> float:
+	var minutes := minutes_to_next_room
+	if minutes < 0.0:
+		var n := GameState.next_room()
+		if n < 0:
+			return INF  # todas las salas abiertas: cualquier mejora vale la pena
+		var missing := float(GameState.room_data(n)["price"]) - GameState.money
+		minutes = maxf(0.0, missing) / maxf(1.0, GameState.net_per_minute())
+	return maxf(PATIENCE, 0.5 * minutes)
 
 
 ## Valor por minuto de 1 Atractivo/s extra sin mantenimiento (bonus de nivel de sala).
@@ -101,7 +120,7 @@ func _upgrade_rooms() -> void:
 			if payback < best_payback:
 				best_payback = payback
 				best = n
-		if best < 0 or best_payback >= PATIENCE:
+		if best < 0 or best_payback >= patience():
 			return
 		GameState.upgrade_room(best)
 
@@ -112,7 +131,7 @@ func _buy_marketing() -> void:
 		if price > GameState.money:
 			return
 		var gain := _gross_income() * GameState.econ("marketing_bonus_per_level") / GameState.marketing_multiplier()
-		if price / maxf(gain, 1e-9) >= PATIENCE:
+		if price / maxf(gain, 1e-9) >= patience():
 			return
 		GameState.buy_marketing()
 
@@ -170,7 +189,7 @@ func _upgrade_reefs() -> void:
 	var total := price + 2.0 * (float(c["price"]) + _infra_cost_for(coral, {}))
 	if GameState.money < total:
 		return
-	if total / (2.0 * _gain(coral)) < PATIENCE or _need_attraction():
+	if total / (2.0 * _gain(coral)) < patience() or _need_attraction():
 		GameState.upgrade_reef(best_r)
 
 
@@ -272,7 +291,7 @@ func _buy_corals() -> void:
 			var payback := total / gain
 			# Con prisa por la sala: el que más Atractivo da; si no, el que antes se amortiza.
 			var score := -float(c["attraction_per_second"]) if need_att else payback
-			if not need_att and payback >= PATIENCE:
+			if not need_att and payback >= patience():
 				continue
 			if score < best_score:
 				best_score = score

@@ -157,11 +157,12 @@ func _run(resume: Dictionary) -> Dictionary:
 				if sec % Bot.DECISION_SECONDS == 0:
 					if _calibrate != "":
 						_calibration_open(day, h)
+						_bot.minutes_to_next_room = _calib_minutes_left(day, h, sec)
 					_bot.decide()
 					if not opened.has(GameState.rooms_open):
 						opened[GameState.rooms_open] = start + sec
 						r["opened_active"][GameState.rooms_open] = float(r["active_minutes"]) + sec / 60.0
-						r["money_at_open"][GameState.rooms_open] = GameState.money
+						r["money_at_open"][GameState.rooms_open] = _bot.money_before_open
 				Economy.tick_interval = TICK_ACTIVE
 				Economy.advance(TICK_ACTIVE)
 				_sim_seconds += TICK_ACTIVE
@@ -186,6 +187,29 @@ func _run(resume: Dictionary) -> Dictionary:
 	r["total_earned"] = GameState.total_earned
 	r["day15"] = float(opened[15]) / 86400.0 + 1.0 if opened.has(15) else -1.0
 	return r
+
+
+## Calibración: minutos de juego (activo + offline que cuenta) hasta la fecha de la siguiente sala.
+func _calib_minutes_left(day: int, hour: int, sec: int) -> float:
+	var n := GameState.next_room()
+	if n < 0:
+		return -1.0
+	var when: Array = SCHEDULES[_calibrate].get(n, [999, 0])
+	var minutes := (SESSION_SECONDS - sec) / 60.0
+	var d := day
+	var i := SESSIONS.find(hour)
+	while true:
+		i += 1
+		if i >= SESSIONS.size():
+			i = 0
+			d += 1
+		if d > int(when[0]) or (d == int(when[0]) and int(SESSIONS[i]) > int(when[1])) or d > MAX_DAYS:
+			break
+		minutes += _offline_cap() / 60.0
+		if d == int(when[0]) and int(SESSIONS[i]) == int(when[1]):
+			break
+		minutes += SESSION_SECONDS / 60.0
+	return minutes
 
 
 # --- Punto de guardado (para continuar si el PC se suspende o se corta) -----------
@@ -283,12 +307,16 @@ func _report(res: Dictionary) -> void:
 				small.append(str(d))
 		print("Días sin compras importantes (gasto del día < 1 %% del dinero ahorrado) entre la sala 10 y la 15: %d de %d%s" % [
 			small.size(), d15 - d10 + 1, (" (días " + ", ".join(small) + ")") if not small.is_empty() else ""])
+	# Dinero justo antes de abrir cada sala: "ahorrado" (hasta el precio) y "parado" (lo que sobra).
 	var mao: Dictionary = res["money_at_open"]
-	var parts: Array[String] = []
+	print("sala	ahorrado para la sala	parado (por encima del precio)")
 	for n in range(2, GameState.room_count() + 1):
 		if mao.has(n):
-			parts.append("%d: %s" % [n, _fmt(float(mao[n]))])
-	print("Dinero sin gastar justo después de abrir cada sala: " + " · ".join(parts))
+			var price := float(GameState.room_data(n)["price"])
+			if price >= 1e29:
+				price = 0.0  # calibración: la sala la abre el calendario
+			var before := float(mao[n])
+			print("%d	%s	%s" % [n, _fmt(minf(before, price)), _fmt(maxf(0.0, before - price))])
 
 
 ## Límite offline supuesto (investigación de la Fase 4b) + horas de prestigio.
@@ -386,6 +414,7 @@ func _calibration_open(day: int, hour: int) -> void:
 		return
 	if n == 2 and _sim_seconds < 480.0:
 		return  # la sala 2, hacia el minuto 8 de la primera sesión
+	_bot.money_before_open = GameState.money
 	_calib.append({"room": n, "sim_seconds": _sim_seconds, "income": GameState.net_per_minute(), "attraction": GameState.attraction_capacity(),
 		"money": GameState.money, "earned": GameState.total_earned})
 	var room := GameState.room_data(n)

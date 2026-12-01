@@ -45,10 +45,15 @@ var _toast_tween: Tween
 var _infra_values: Dictionary = {}  # clave -> Label con "usado / total"
 var _shown: Dictionary = {}         # Label -> valor que se está mostrando (números que suben)
 var _number_tweens: Dictionary = {} # Label -> Tween
+var _alert_bar: HBoxContainer       # aviso de una línea; al tocarlo se despliega AlertLabel
+var _alert_summary: Label
+var _alert_chevron: Label
+var alerts_expanded := false
 
 
 func _ready() -> void:
 	_build_infra_row()
+	_build_alert_bar()
 	_decorate_top_row()
 	_hook_buttons()
 	Events.money_changed.connect(_on_money_changed)
@@ -86,6 +91,7 @@ func _ready() -> void:
 		close_panel()
 		equipment_selected.emit(id))
 	info_popup.move_requested.connect(func(i: int) -> void: move_requested.emit(i))
+	%ActiveGroupsBar.visitors_requested.connect(func() -> void: open_tab(1))
 	%CancelButton.pressed.connect(func() -> void: placement_cancelled.emit())
 	top_bar.resized.connect(_fit_panel)
 	bottom.resized.connect(_fit_panel)
@@ -304,9 +310,43 @@ func _set_infra(key: String, used: float, cap: float) -> void:
 	label.add_theme_color_override("font_color", color)
 
 
-## Banner de alertas: cuidados pendientes y recursos por encima de su capacidad.
+## Aviso de una línea con icono: "13 necesitan cuidados · 2 recursos al límite   Revisar ▾".
+## Al tocarlo se despliega el detalle (AlertLabel).
+func _build_alert_bar() -> void:
+	_alert_bar = HBoxContainer.new()
+	_alert_bar.mouse_filter = Control.MOUSE_FILTER_STOP
+	_alert_bar.add_theme_constant_override("separation", 12)
+	_alert_bar.add_child(Icon.make("warning", UI.COLOR_WARN, 38.0))
+	_alert_summary = UI.label("", &"", UI.COLOR_WARN)
+	_alert_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_alert_summary.clip_text = true
+	_alert_summary.add_theme_font_size_override("font_size", 32)
+	_alert_summary.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_alert_chevron = UI.label("Revisar ▾", &"", UI.COLOR_ACCENT)
+	_alert_chevron.add_theme_font_size_override("font_size", 30)
+	_alert_chevron.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_alert_bar.add_child(_alert_summary)
+	_alert_bar.add_child(_alert_chevron)
+	_alert_bar.visible = false
+	var parent := alert_label.get_parent()
+	parent.add_child(_alert_bar)
+	parent.move_child(_alert_bar, alert_label.get_index())
+	_alert_bar.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			set_alerts_expanded(not alerts_expanded))
+
+
+func set_alerts_expanded(value: bool) -> void:
+	alerts_expanded = value
+	_alert_chevron.text = "Cerrar ▴" if value else "Revisar ▾"
+	_refresh_alerts()
+
+
+## Alertas: cuidados pendientes y recursos por encima de su capacidad (resumen + detalle).
 func _refresh_alerts() -> void:
 	var lines: Array[String] = []
+	var short: Array[String] = []
+	var over := 0
 	var care := GameState.care_needed()
 	var corals := int(care["corals"])
 	var equip := int(care["equipment"])
@@ -317,14 +357,22 @@ func _refresh_alerts() -> void:
 		if equip > 0:
 			parts.append("%d %s" % [equip, "equipo" if equip == 1 else "equipos"])
 		lines.append("%s %s cuidados (tócalos)" % [" y ".join(parts), "necesita" if corals + equip == 1 else "necesitan"])
+		short.append("%d %s cuidados" % [corals + equip, "necesita" if corals + equip == 1 else "necesitan"])
 	for res: String in RESOURCE_NAMES:
 		var ratio := GameState.resource_ratio(res)
 		if ratio > 1.0:
 			var loss := 1.0 - GameState.overload_multiplier(res)
 			var pct := "sin capacidad" if is_inf(ratio) else "al %d %%" % int(round(ratio * 100.0))
 			lines.append("%s %s · rinde -%d %%" % [RESOURCE_NAMES[res], pct, int(round(loss * 100.0))])
+			over += 1
+	if over == 1:
+		short.append("1 recurso al límite")
+	elif over > 1:
+		short.append("%d recursos al límite" % over)
 	alert_label.text = "\n".join(lines)
-	alert_label.visible = not lines.is_empty()
+	_alert_summary.text = " · ".join(short)
+	_alert_bar.visible = not lines.is_empty()
+	alert_label.visible = alerts_expanded and not lines.is_empty()
 
 
 ## El panel ocupa el hueco entre la barra superior y la zona inferior.

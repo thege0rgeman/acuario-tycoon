@@ -1,6 +1,6 @@
 extends Control
 ## Icono vectorial sencillo dibujado por código (sin imágenes): se ve nítido a cualquier
-## tamaño. Tipos: money, science, popularity, attraction, electricity, water, light.
+## tamaño. Tipos: money, science, popularity, attraction, electricity, water, light, warning.
 
 const UI = preload("res://scripts/ui/ui_kit.gd")
 
@@ -40,6 +40,12 @@ func _draw() -> void:
 				c + Vector2(s * 0.36, s * 0.34), c + Vector2(-s * 0.36, s * 0.34)])
 			draw_colored_polygon(liquid, color)
 			draw_circle(c + Vector2(-s * 0.05, s * 0.2), s * 0.05, color.lightened(0.6))
+		"warning":
+			# Triángulo de aviso con "!"
+			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s * 0.44), c + Vector2(s * 0.46, s * 0.38),
+				c + Vector2(-s * 0.46, s * 0.38)]), color)
+			draw_rect(Rect2(c + Vector2(-s * 0.05, -s * 0.18), Vector2(s * 0.1, s * 0.3)), dark)
+			draw_circle(c + Vector2(0, s * 0.24), s * 0.06, dark)
 		"popularity":
 			draw_colored_polygon(_star(c, s * 0.48, s * 0.21, 5), color)
 		"attraction":

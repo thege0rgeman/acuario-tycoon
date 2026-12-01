@@ -240,6 +240,7 @@ theme_type_variation = &"SecondaryButton"
 text = "Cancelar"
 
 [node name="ActiveGroupsBar" type="PanelContainer" parent="Bottom"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"BarPanel"
 script = ExtResource("5_groups")

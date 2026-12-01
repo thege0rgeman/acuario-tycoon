@@ -68,6 +68,12 @@ func _run() -> void:
 	hud.open_tab(0)
 	await _wait(1.0)
 	_save("panel")
+	# HUD desplegado (alertas y grupos)
+	hud.close_panel()
+	hud.set_alerts_expanded(true)
+	hud.get_node("%ActiveGroupsBar").set_expanded(true)
+	await _wait(1.0)
+	_save("hud_desplegado")
 	var f := FileAccess.open(_dir.path_join(_prefix + "_fps.txt"), FileAccess.WRITE)
 	f.store_string("\n".join(fps) + "\n" + RenderingServer.get_video_adapter_name() + "\n")
 	f.close()
@@ -134,6 +140,10 @@ func _test_state(rooms: int) -> Dictionary:
 		var c: Array = reefs[i % reefs.size()]["cell"]
 		staff.append({"id": i + 1, "name": "Prueba %d" % (i + 1), "role": ROLES[i % 3], "rank": 1, "trait": "",
 			"salary": 25, "pos": [float(c[0]) - 1.5 + i * 0.3, float(c[1]) + 0.5], "oxygen": 1.0})
-	return {"money": 1e9, "reefs": reefs, "equipment": equipment, "staff": staff, "next_staff_id": 7,
+	var groups: Array = []
+	var ids: Array = DataLoader.visitor_groups().keys()
+	for i in mini(2, ids.size()):
+		groups.append({"type": ids[i], "elapsed": 15.0 + i * 30.0})
+	return {"money": 1e9, "reefs": reefs, "active_groups": groups, "equipment": equipment, "staff": staff, "next_staff_id": 7,
 		"rooms_open": rooms, "room_levels": [4, 4, 3, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1].slice(0, rooms),
 		"workshop_unlocked": true, "workshop_seen": true, "popularity": 50}

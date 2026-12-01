@@ -12,6 +12,7 @@ enum Mode { NONE, PLACE_CORAL, PLACE_EQUIPMENT, MOVE_EQUIPMENT }
 @onready var equipment_view: Node3D = $EquipmentView
 @onready var staff_view: Node3D = $StaffView
 @onready var ambience: Node3D = $Ambience
+@onready var fish_view: Node3D = $FishView
 @onready var camera: Camera3D = $IsoCamera
 @onready var hud: Control = $UI/HUD
 
@@ -27,6 +28,7 @@ func _ready() -> void:
 	equipment_view.setup(sand_grid)
 	staff_view.setup(sand_grid)
 	ambience.setup(sand_grid.world_size())
+	fish_view.setup(sand_grid)
 	var half: Vector2 = sand_grid.world_size() / 2.0
 	camera.setup(cfg.get("camera", {}), Rect2(-half, half * 2.0))
 	_center_camera_on_first_reef()

@@ -9,6 +9,7 @@
 [ext_resource type="Script" path="res://scripts/world/staff_view.gd" id="7_staff"]
 [ext_resource type="Script" path="res://scripts/world/ambience.gd" id="8_amb"]
 [ext_resource type="Script" path="res://scripts/ui/debug_overlay.gd" id="9_fps"]
+[ext_resource type="Script" path="res://scripts/world/fish_view.gd" id="10_fish"]
 
 [sub_resource type="Environment" id="Environment_sea"]
 background_mode = 1
@@ -53,6 +54,9 @@ script = ExtResource("6_equip")
 
 [node name="StaffView" type="Node3D" parent="."]
 script = ExtResource("7_staff")
+
+[node name="FishView" type="Node3D" parent="."]
+script = ExtResource("10_fish")
 
 [node name="Ambience" type="Node3D" parent="."]
 script = ExtResource("8_amb")

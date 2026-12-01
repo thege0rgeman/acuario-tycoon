@@ -2,11 +2,14 @@ extends Node3D
 ## Dibuja los arrecifes de GameState: base de roca, corales con forma propia por tier
 ## (coral_models.gd), crecimiento al construir, blanqueamiento según la salud y una cúpula de
 ## cristal por sala. La siguiente sala se ve como silueta fantasma.
+## Rendimiento: los corales van en una MultiMesh por tier y las marcas de ranura libre en otra;
+## las piezas fijas de todas las salas, juntas en pocas mallas (diorama.gd).
 
 const DataLoader = preload("res://scripts/core/data_loader.gd")
 const LowPoly = preload("res://scripts/world/lowpoly.gd")
 const CoralModels = preload("res://scripts/world/coral_models.gd")
 const CORAL_SHADER = preload("res://assets/shaders/coral.gdshader")
+const CORAL_MM_SHADER = preload("res://assets/shaders/coral_mm.gdshader")
 const GLASS_SHADER = preload("res://assets/shaders/glass.gdshader")
 const Diorama = preload("res://scripts/world/diorama.gd")
 
@@ -15,9 +18,12 @@ const GROW_SPEED := 6.0        # rapidez con la que el coral alcanza su tamaño
 const DOME_RADIUS := Diorama.DOME_RADIUS
 
 var grid: Node3D  # SandGrid
-var _slot_markers: Array = []  # [reef][slot] -> MeshInstance3D
-var _coral_meshes: Array = []  # [reef][slot] -> MeshInstance3D
-var _targets: Dictionary = {}  # MeshInstance3D -> escala objetivo
+## [reef][slot] -> {} (vacía) o {coral, tier, index, scale, target, yaw, phase}
+var _slots: Array = []
+var _layout := ""                  # firma de qué coral hay en cada ranura
+var _coral_mm: Dictionary = {}     # tier -> MultiMeshInstance3D
+var _markers: MultiMeshInstance3D  # ranuras libres
+var _growing := false
 var _coral_material: ShaderMaterial
 var _marker_material: StandardMaterial3D
 var _marker_glow: StandardMaterial3D
@@ -51,18 +57,48 @@ func setup(sand_grid: Node3D) -> void:
 func rebuild() -> void:
 	for child in get_children():
 		child.queue_free()
-	_slot_markers.clear()
-	_coral_meshes.clear()
-	_targets.clear()
-	for r in GameState.reefs.size():
-		_build_reef(r)
+	_coral_mm.clear()
+	_slots.clear()
+	_layout = ""
+	for tier in range(1, 7):
+		var mmi := MultiMeshInstance3D.new()
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mmi.multimesh = mm
+		var mat := ShaderMaterial.new()
+		mat.shader = CORAL_MM_SHADER
+		var st: Array = CoralModels.style(tier)
+		mat.set_shader_parameter("glow", st[0])
+		mat.set_shader_parameter("pulse", st[1])
+		mat.set_shader_parameter("sway", st[2])
+		mmi.material_override = mat
+		add_child(mmi)
+		_coral_mm[tier] = mmi
+	_markers = MultiMeshInstance3D.new()
+	var mm2 := MultiMesh.new()
+	mm2.transform_format = MultiMesh.TRANSFORM_3D
+	var socket := CylinderMesh.new()
+	socket.top_radius = 1.0
+	socket.bottom_radius = 1.0
+	socket.height = 0.04
+	socket.radial_segments = 8
+	socket.rings = 1
+	mm2.mesh = socket
+	_markers.multimesh = mm2
+	_markers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_markers)
 	_build_static()
 	var next := GameState.next_room()
 	if next > 0:
 		_build_ghost(next)
 	refresh()
-	for mi: MeshInstance3D in _targets:
-		mi.scale = _targets[mi]  # sin animación al reconstruir
+	# Sin animación al reconstruir
+	for row: Array in _slots:
+		for d: Dictionary in row:
+			if not d.is_empty():
+				d["scale"] = d["target"]
+	_write_transforms(true)
 
 
 ## Centro (en el suelo) del arrecife de una sala.
@@ -102,43 +138,107 @@ func set_highlight(enabled: bool) -> void:
 
 
 func refresh() -> void:
-	for r in _coral_meshes.size():
-		if r >= GameState.reefs.size():
-			return
+	if _coral_mm.is_empty():
+		return
+	_sync_layout()
+	var empty: Array[Transform3D] = []
+	for r in _slots.size():
 		var slots: Array = GameState.reefs[r]["slots"]
 		var footprint := minf(GameState.slot_width(r) * grid.cell_size * FOOTPRINT, 1.3)
+		var marker_r := minf(GameState.slot_width(r) * grid.cell_size, grid.cell_size) * 0.32
 		for s in slots.size():
 			var slot: Dictionary = slots[s]
-			var marker: MeshInstance3D = _slot_markers[r][s]
-			var mesh: MeshInstance3D = _coral_meshes[r][s]
-			marker.visible = slot.is_empty()
-			marker.material_override = _marker_glow if _highlight else _marker_material
+			var d: Dictionary = _slots[r][s]
 			if slot.is_empty():
-				mesh.visible = false
-				_targets.erase(mesh)
+				empty.append(Transform3D(Basis.from_scale(Vector3(marker_r, 1, marker_r)), slot_world(r, s) + Vector3(0, 0.02, 0)))
 				continue
 			var coral: Dictionary = DataLoader.corals()[slot["coral"]]
-			var tier := int(coral["tier"])
-			var color := Color.from_string(str(coral["color"]), Color.WHITE)
-			var wanted: Mesh = CoralModels.mesh_for(tier, color)
-			if mesh.mesh != wanted:
-				mesh.mesh = wanted
-				mesh.scale = Vector3.ONE * 0.05
-				var st: Array = CoralModels.style(tier)
-				mesh.set_instance_shader_parameter("glow", st[0])
-				mesh.set_instance_shader_parameter("pulse", st[1])
-				mesh.set_instance_shader_parameter("sway", st[2])
-				mesh.set_instance_shader_parameter("phase", _rng.randf() * TAU)
-				# Los abanicos miran a la cámara; el resto, orientación al azar.
-				mesh.rotation.y = deg_to_rad(45.0 + _rng.randf_range(-20, 20)) if tier == 4 else _rng.randf() * TAU
+			var tier := int(d["tier"])
 			var progress := GameState.build_progress(slot)
 			var prop: Vector2 = CoralModels.proportions(tier)
 			var w := footprint * prop.x * lerpf(0.4, 1.0, progress)
 			var h := (w if prop.y <= 0.0 else float(coral.get("height", 1.0)) * prop.y) * lerpf(0.15, 1.0, progress)
-			_targets[mesh] = Vector3(w, h, w)
-			mesh.set_instance_shader_parameter("building", 1.0 if progress < 1.0 else 0.0)
-			mesh.set_instance_shader_parameter("bleach", _bleach(float(slot["health"])))
-			mesh.visible = true
+			d["target"] = Vector3(w, h, w)
+			if not (d["scale"] as Vector3).is_equal_approx(d["target"]):
+				_growing = true
+			var mm: MultiMesh = (_coral_mm[tier] as MultiMeshInstance3D).multimesh
+			mm.set_instance_custom_data(int(d["index"]), Color(_bleach(float(slot["health"])), 1.0 if progress < 1.0 else 0.0, float(d["phase"]), 0.0))
+	var mm2: MultiMesh = _markers.multimesh
+	if mm2.instance_count != empty.size():
+		mm2.instance_count = empty.size()
+	for i in empty.size():
+		mm2.set_instance_transform(i, empty[i])
+	_markers.material_override = _marker_glow if _highlight else _marker_material
+
+
+## Reparte las ranuras ocupadas entre las MultiMesh de cada tier cuando cambia qué coral hay
+## en alguna ranura (colocar, reciclar, mejorar arrecife). Conserva el tamaño de los que siguen.
+func _sync_layout() -> void:
+	var parts: PackedStringArray = []
+	for reef: Dictionary in GameState.reefs:
+		for slot: Dictionary in reef["slots"]:
+			parts.append(str(slot.get("coral", "")))
+		parts.append("|")
+	var key := ",".join(parts)
+	if key == _layout:
+		return
+	_layout = key
+	var old := _slots
+	_slots = []
+	var counts := {}
+	for r in GameState.reefs.size():
+		var row: Array = []
+		var slots: Array = GameState.reefs[r]["slots"]
+		for s in slots.size():
+			var slot: Dictionary = slots[s]
+			if slot.is_empty():
+				row.append({})
+				continue
+			var id := str(slot["coral"])
+			var tier := int(DataLoader.corals()[id]["tier"])
+			var prev: Dictionary = old[r][s] if r < old.size() and s < (old[r] as Array).size() else {}
+			var d := {"coral": id, "tier": tier, "index": int(counts.get(tier, 0)),
+				"scale": Vector3.ONE * 0.05, "target": Vector3.ONE * 0.05,
+				# Los abanicos miran a la cámara; el resto, orientación al azar.
+				"yaw": deg_to_rad(45.0 + _rng.randf_range(-20, 20)) if tier == 4 else _rng.randf() * TAU,
+				"phase": _rng.randf() * TAU}
+			if not prev.is_empty() and prev["coral"] == id:
+				for k: String in ["scale", "target", "yaw", "phase"]:
+					d[k] = prev[k]
+			counts[tier] = int(d["index"]) + 1
+			row.append(d)
+		_slots.append(row)
+	for tier: int in _coral_mm:
+		var mm: MultiMesh = (_coral_mm[tier] as MultiMeshInstance3D).multimesh
+		var n := int(counts.get(tier, 0))
+		if n > 0 and mm.mesh == null:
+			var id := _coral_of_tier(tier)
+			mm.mesh = CoralModels.mesh_for(tier, Color.from_string(str(DataLoader.corals()[id]["color"]), Color.WHITE))
+		mm.instance_count = n
+	_write_transforms(true)
+
+
+func _coral_of_tier(tier: int) -> String:
+	for id: String in DataLoader.corals():
+		if int(DataLoader.corals()[id]["tier"]) == tier:
+			return id
+	return ""
+
+
+func _slot_transform(r: int, s: int, d: Dictionary) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, float(d["yaw"])).scaled(d["scale"]), slot_world(r, s))
+
+
+## Escribe la posición/tamaño de los corales (all = todos; si no, solo los que crecen).
+func _write_transforms(all: bool) -> void:
+	for r in _slots.size():
+		for s in (_slots[r] as Array).size():
+			var d: Dictionary = _slots[r][s]
+			if d.is_empty():
+				continue
+			if all or not (d["scale"] as Vector3).is_equal_approx(d["target"]):
+				var mm: MultiMesh = (_coral_mm[int(d["tier"])] as MultiMeshInstance3D).multimesh
+				mm.set_instance_transform(int(d["index"]), _slot_transform(r, s, d))
 
 
 ## Blanqueamiento progresivo: color pleno con salud alta; casi blanco en el suelo de salud.
@@ -148,19 +248,34 @@ func _bleach(health: float) -> float:
 
 
 func _process(delta: float) -> void:
+	if not _growing:
+		return
 	var t := clampf(delta * GROW_SPEED, 0.0, 1.0)
-	for mi: MeshInstance3D in _targets:
-		if is_instance_valid(mi):
-			mi.scale = mi.scale.lerp(_targets[mi], t)
+	var still := false
+	for r in _slots.size():
+		for s in (_slots[r] as Array).size():
+			var d: Dictionary = _slots[r][s]
+			if d.is_empty() or (d["scale"] as Vector3).is_equal_approx(d["target"]):
+				continue
+			var sc: Vector3 = (d["scale"] as Vector3).lerp(d["target"], t)
+			if sc.distance_to(d["target"]) < 0.002:
+				sc = d["target"]
+			else:
+				still = true
+			d["scale"] = sc
+			var mm: MultiMesh = (_coral_mm[int(d["tier"])] as MultiMeshInstance3D).multimesh
+			mm.set_instance_transform(int(d["index"]), _slot_transform(r, s, d))
+	_growing = still
 
 
 ## Al terminar de construirse, el coral da un pequeño "salto".
 func _on_coral_built(r: int, s: int) -> void:
 	refresh()
-	if r < _coral_meshes.size() and s < (_coral_meshes[r] as Array).size():
-		var mi: MeshInstance3D = _coral_meshes[r][s]
-		if _targets.has(mi):
-			mi.scale = _targets[mi] * Vector3(1.0, 1.25, 1.0)
+	if r < _slots.size() and s < (_slots[r] as Array).size():
+		var d: Dictionary = _slots[r][s]
+		if not d.is_empty():
+			d["scale"] = (d["target"] as Vector3) * Vector3(1.0, 1.25, 1.0)
+			_growing = true
 
 
 ## Altura de la cara superior de la roca.
@@ -179,10 +294,13 @@ func slot_world(reef_index: int, slot_index: int) -> Vector3:
 func pick_slot(camera: Camera3D, screen_pos: Vector2) -> Vector2i:
 	var origin := camera.project_ray_origin(screen_pos)
 	var dir := camera.project_ray_normal(screen_pos)
-	for r in _coral_meshes.size():
-		for s in (_coral_meshes[r] as Array).size():
-			var mesh: MeshInstance3D = _coral_meshes[r][s]
-			if mesh.visible and mesh.mesh != null and (mesh.global_transform * mesh.get_aabb()).intersects_ray(origin, dir) != null:
+	for r in _slots.size():
+		for s in (_slots[r] as Array).size():
+			var d: Dictionary = _slots[r][s]
+			if d.is_empty():
+				continue
+			var mm: MultiMesh = (_coral_mm[int(d["tier"])] as MultiMeshInstance3D).multimesh
+			if mm.mesh != null and (_slot_transform(r, s, d) * mm.mesh.get_aabb()).intersects_ray(origin, dir) != null:
 				return Vector2i(r, s)
 	for r in GameState.reefs.size():
 		var plane := Plane(Vector3.UP, reef_top(r))
@@ -196,37 +314,6 @@ func pick_slot(camera: Camera3D, screen_pos: Vector2) -> Vector2i:
 			if absf(p.x - c.x) <= half and absf(p.y - c.y) <= 0.5:
 				return Vector2i(r, s)
 	return Vector2i(-1, -1)
-
-
-func _build_reef(r: int) -> void:
-	var reef: Dictionary = GameState.reefs[r]
-
-	var markers: Array = []
-	var corals: Array = []
-	var w := minf(GameState.slot_width(r) * grid.cell_size, grid.cell_size) * 0.32
-	for s in (reef["slots"] as Array).size():
-		var pos := slot_world(r, s)
-		var marker := MeshInstance3D.new()
-		var socket := CylinderMesh.new()
-		socket.top_radius = w
-		socket.bottom_radius = w
-		socket.height = 0.04
-		socket.radial_segments = 8
-		socket.rings = 1
-		marker.mesh = socket
-		marker.position = pos + Vector3(0, 0.02, 0)
-		marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(marker)
-		markers.append(marker)
-
-		var coral := MeshInstance3D.new()
-		coral.material_override = _coral_material
-		coral.position = pos
-		coral.visible = false
-		add_child(coral)
-		corals.append(coral)
-	_slot_markers.append(markers)
-	_coral_meshes.append(corals)
 
 
 ## Piezas fijas de todas las salas abiertas, juntas en pocas mallas (diorama.gd):

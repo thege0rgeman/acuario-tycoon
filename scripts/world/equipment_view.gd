@@ -1,31 +1,30 @@
 extends Node3D
-## Equipos con modelo propio (generado por código, una malla por tipo):
-##   - Luz: poste con foco(s) y cono de luz.
-##   - Agua: depósito(s) con tuberías y burbujas.
-##   - Electricidad: caja con turbina que gira.
-##   - Cámara de descompresión: cápsula con ventanas.
-## Los tiers altos son más grandes y con más piezas. Con poca salud parpadean, y al llegar al
+## Equipos con modelo propio (equipment_models.gd). Con poca salud parpadean, y al llegar al
 ## suelo de salud se apagan (la turbina se para, el foco no alumbra, no salen burbujas).
+## Rendimiento: una MultiMesh por tipo de equipo para los cuerpos, y otras por tier para
+## bombillas, conos de luz y turbinas; las burbujas de todos los filtros salen de un único
+## sistema de partículas. Las llamadas de dibujo ya no crecen con el número de equipos.
 
 const DataLoader = preload("res://scripts/core/data_loader.gd")
 const LowPoly = preload("res://scripts/world/lowpoly.gd")
 const Ambience = preload("res://scripts/world/ambience.gd")
+const Models = preload("res://scripts/world/equipment_models.gd")
 const CONE_SHADER = preload("res://assets/shaders/light_cone.gdshader")
-
-const METAL := Color(0.5, 0.56, 0.6)
-## Los equipos son secundarios: más pequeños y con colores apagados (los corales destacan).
-const SIZE := 0.7
-const DESATURATE := 0.55
-const DARK := Color(0.22, 0.25, 0.3)
+const LAMP_SHADER = preload("res://assets/shaders/lamp.gdshader")
+const LAMP_ON := Color(1.0, 0.92, 0.65, 1.0)
+const LAMP_OFF := Color(0.3, 0.3, 0.28, 0.0)
+const MAX_BUBBLES := 240
 
 var grid: Node3D  # SandGrid
-var _items: Array = []  # [{root, body, spinner, cone, lamp, bubbles, flicker}]
-var _mesh_cache: Dictionary = {}
+## Por equipo: {type, tier, res, base: Transform3D, body, bulb, cone, turbine (índices), angle, seed, state}
+var _items: Array = []
+var _groups: Dictionary = {}  # clave ("body:id", "bulbs:t", "cone:t", "turbine:t") -> MultiMeshInstance3D
 var _body_material: StandardMaterial3D
-var _lamp_on: StandardMaterial3D
-var _lamp_off: StandardMaterial3D
+var _lamp_material: ShaderMaterial
 var _cone_material: ShaderMaterial
-var _select_overlay: StandardMaterial3D
+var _select: MeshInstance3D
+var _bubbles: GPUParticles3D
+var _bubble_key := ""
 var _selected: int = -1
 var _time := 0.0
 
@@ -33,19 +32,21 @@ var _time := 0.0
 func setup(sand_grid: Node3D) -> void:
 	grid = sand_grid
 	_body_material = LowPoly.vertex_color_material(0.7)
-	_lamp_on = StandardMaterial3D.new()
-	_lamp_on.albedo_color = Color(1.0, 0.95, 0.75)
-	_lamp_on.emission_enabled = true
-	_lamp_on.emission = Color(1.0, 0.9, 0.6)
-	_lamp_on.emission_energy_multiplier = 1.4
-	_lamp_off = StandardMaterial3D.new()
-	_lamp_off.albedo_color = Color(0.3, 0.3, 0.28)
+	_lamp_material = ShaderMaterial.new()
+	_lamp_material.shader = LAMP_SHADER
 	_cone_material = ShaderMaterial.new()
 	_cone_material.shader = CONE_SHADER
-	_select_overlay = StandardMaterial3D.new()
-	_select_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_select_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_select_overlay.albedo_color = Color(0.25, 0.88, 0.77, 0.45)
+	_select = MeshInstance3D.new()
+	var overlay := StandardMaterial3D.new()
+	overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	overlay.albedo_color = Color(0.25, 0.88, 0.77, 0.5)
+	_select.material_override = overlay
+	_select.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_select.visible = false
+	add_child(_select)
+	_bubbles = _make_bubbles()
+	add_child(_bubbles)
 	rebuild()
 	Events.equipment_changed.connect(rebuild)
 	Events.game_loaded.connect(rebuild)
@@ -54,12 +55,71 @@ func setup(sand_grid: Node3D) -> void:
 
 
 func rebuild() -> void:
-	for item: Dictionary in _items:
-		(item["root"] as Node).queue_free()
+	for key: String in _groups:
+		(_groups[key] as Node).queue_free()
+	_groups.clear()
 	_items.clear()
+	var counts := {}
 	for i in GameState.equipment.size():
-		_items.append(_build_item(GameState.equipment_data(i)))
+		var data := GameState.equipment_data(i)
+		var tier := int(data.get("tier", 1))
+		var res := str(data["resource"])
+		var item := {"type": str(data["id"]), "tier": tier, "res": res, "seed": randf(), "angle": randf() * TAU,
+			"state": 2, "bulb": -1, "cone": -1, "turbine": -1}
+		item["body"] = _count(counts, "body:" + str(item["type"]))
+		if res == "light":
+			item["bulb"] = _count(counts, "bulbs:%d" % tier)
+			item["cone"] = _count(counts, "cone:%d" % tier)
+		elif res == "electricity":
+			item["turbine"] = _count(counts, "turbine:%d" % tier)
+		_items.append(item)
+	for key: String in counts:
+		var parts := key.split(":")
+		var mesh: Mesh
+		var mat: Material = _body_material
+		var colors := false
+		match parts[0]:
+			"body":
+				mesh = Models.body(DataLoader.equipment_types()[parts[1]])
+			"bulbs":
+				mesh = Models.bulbs(int(parts[1]))
+				mat = _lamp_material
+				colors = true
+			"cone":
+				mesh = Models.cone(int(parts[1]))
+				mat = _cone_material
+				colors = true
+			"turbine":
+				mesh = Models.turbine(int(parts[1]), _turbine_color(int(parts[1])))
+		var mmi := MultiMeshInstance3D.new()
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = colors
+		mm.mesh = mesh
+		mm.instance_count = int(counts[key])
+		mmi.multimesh = mm
+		mmi.material_override = mat
+		if parts[0] != "body":
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mmi)
+		_groups[key] = mmi
 	refresh()
+	_update_lights()
+	_update_turbines(0.0)
+
+
+static func _count(counts: Dictionary, key: String) -> int:
+	var n := int(counts.get(key, 0))
+	counts[key] = n + 1
+	return n
+
+
+func _turbine_color(tier: int) -> Color:
+	for id: String in DataLoader.equipment_types():
+		var d: Dictionary = DataLoader.equipment_types()[id]
+		if d["resource"] == "electricity" and int(d.get("tier", 1)) == tier:
+			return Color.from_string(str(d["color"]), Color.WHITE)
+	return Color.WHITE
 
 
 ## Resalta el equipo que se está moviendo (-1 = ninguno).
@@ -68,14 +128,24 @@ func set_selected(index: int) -> void:
 	refresh()
 
 
+func _mm(key: String) -> MultiMesh:
+	return (_groups[key] as MultiMeshInstance3D).multimesh
+
+
 func refresh() -> void:
+	var bubble_points: Array[Vector3] = []
 	for i in _items.size():
 		if i >= GameState.equipment.size():
-			return
+			break
 		var e: Dictionary = GameState.equipment[i]
 		var item: Dictionary = _items[i]
-		(item["root"] as Node3D).position = grid.cell_to_world(e["cell"])
-		(item["body"] as MeshInstance3D).material_overlay = _select_overlay if i == _selected else null
+		var s := Models.scale_for(int(item["tier"]))
+		var base := Transform3D(Basis.from_scale(Vector3.ONE * s), grid.cell_to_world(e["cell"]))
+		item["base"] = base
+		_mm("body:" + str(item["type"])).set_instance_transform(int(item["body"]), base)
+		if int(item["bulb"]) >= 0:
+			_mm("bulbs:%d" % item["tier"]).set_instance_transform(int(item["bulb"]), base)
+			_mm("cone:%d" % item["tier"]).set_instance_transform(int(item["cone"]), base)
 		var health := float(e["health"])
 		# 0 = apagado (suelo de salud), 1 = parpadea (necesita cuidados), 2 = bien
 		var state := 2
@@ -84,28 +154,90 @@ func refresh() -> void:
 		elif GameState.needs_care(health):
 			state = 1
 		item["state"] = state
-		if item["bubbles"] != null:
-			(item["bubbles"] as GPUParticles3D).emitting = state == 2
+		if item["res"] == "water" and state == 2:
+			bubble_points.append(base * Models.bubble_position(int(item["tier"])))
+	_update_bubbles(bubble_points)
+	if _selected >= 0 and _selected < _items.size() and _items[_selected].has("base"):
+		_select.mesh = Models.body(DataLoader.equipment_types()[_items[_selected]["type"]])
+		_select.transform = (_items[_selected]["base"] as Transform3D).scaled_local(Vector3.ONE * 1.04)
+		_select.visible = true
+	else:
+		_select.visible = false
 
 
 func _process(delta: float) -> void:
 	_time += delta
+	_update_turbines(delta)
+	_update_lights()
+
+
+func _update_turbines(delta: float) -> void:
 	for item: Dictionary in _items:
-		var state := int(item.get("state", 2))
+		if int(item["turbine"]) < 0 or not item.has("base"):
+			continue
+		var state := int(item["state"])
+		var speed := 0.0 if state == 0 else (1.2 if state == 1 else 4.0)
+		item["angle"] = float(item["angle"]) + speed * delta
+		var tier := int(item["tier"])
+		var local := Transform3D(Basis(Vector3.FORWARD, float(item["angle"])), Models.hub_position(tier))
+		_mm("turbine:%d" % tier).set_instance_transform(int(item["turbine"]), (item["base"] as Transform3D) * local)
+
+
+func _update_lights() -> void:
+	for item: Dictionary in _items:
+		if int(item["bulb"]) < 0:
+			continue
+		var state := int(item["state"])
 		var on := state == 2 or (state == 1 and _flicker(float(item["seed"])))
-		if item["spinner"] != null:
-			var speed := 0.0 if state == 0 else (1.2 if state == 1 else 4.0)
-			(item["spinner"] as Node3D).rotate_object_local(Vector3.FORWARD, speed * delta)
-		if item["cone"] != null:
-			(item["cone"] as GeometryInstance3D).set_instance_shader_parameter("power", 1.0 if on else 0.0)
-		for lamp: MeshInstance3D in item["lamps"]:
-			lamp.material_override = _lamp_on if on else _lamp_off
+		var tier := int(item["tier"])
+		_mm("bulbs:%d" % tier).set_instance_color(int(item["bulb"]), LAMP_ON if on else LAMP_OFF)
+		_mm("cone:%d" % tier).set_instance_color(int(item["cone"]), Color(1, 1, 1, 1.0 if on else 0.0))
 
 
 ## Parpadeo irregular (encendido la mayor parte del tiempo).
 func _flicker(seed: float) -> bool:
 	var t := _time * 7.0 + seed * 13.0
 	return sin(t) + sin(t * 2.3 + 1.0) * 0.6 > -0.4
+
+
+## Burbujas de todos los filtros sanos: un solo sistema de partículas que sale de sus tapas.
+func _make_bubbles() -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.lifetime = 2.5
+	p.amount = 8
+	p.emitting = false
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_POINTS
+	pm.direction = Vector3.UP
+	pm.spread = 12.0
+	pm.initial_velocity_min = 0.6
+	pm.initial_velocity_max = 1.0
+	pm.gravity = Vector3(0, 0.4, 0)
+	pm.scale_min = 0.6
+	pm.scale_max = 1.2
+	p.process_material = pm
+	p.draw_pass_1 = Ambience.bubble_mesh(0.05)
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.visibility_aabb = AABB(Vector3(-40, -1, -40), Vector3(80, 12, 80))
+	return p
+
+
+func _update_bubbles(points: Array[Vector3]) -> void:
+	var key := str(points)
+	if key == _bubble_key:
+		return
+	_bubble_key = key
+	if points.is_empty():
+		_bubbles.emitting = false
+		return
+	var img := Image.create(points.size(), 1, false, Image.FORMAT_RGBF)
+	for i in points.size():
+		img.set_pixel(i, 0, Color(points[i].x, points[i].y, points[i].z))
+	var pm: ParticleProcessMaterial = _bubbles.process_material
+	pm.emission_point_texture = ImageTexture.create_from_image(img)
+	pm.emission_point_count = points.size()
+	_bubbles.amount = clampi(points.size() * 3, 3, MAX_BUBBLES)
+	_bubbles.emitting = true
 
 
 ## Equipo bajo un punto de la pantalla (por su caja 3D), o -1.
@@ -115,8 +247,10 @@ func pick(camera: Camera3D, screen_pos: Vector2) -> int:
 	var best := -1
 	var best_dist := INF
 	for i in _items.size():
-		var body: MeshInstance3D = _items[i]["body"]
-		var aabb := body.global_transform * body.get_aabb()
+		var item: Dictionary = _items[i]
+		if not item.has("base"):
+			continue
+		var aabb := (item["base"] as Transform3D) * Models.body(DataLoader.equipment_types()[item["type"]]).get_aabb()
 		var hit: Variant = aabb.intersects_ray(origin, dir)
 		if hit != null:
 			var d := origin.distance_to(hit)
@@ -124,189 +258,3 @@ func pick(camera: Camera3D, screen_pos: Vector2) -> int:
 				best_dist = d
 				best = i
 	return best
-
-
-# --- Modelos ---------------------------------------------------------------------
-
-func _build_item(data: Dictionary) -> Dictionary:
-	var root := Node3D.new()
-	add_child(root)
-	var tier := int(data.get("tier", 1))
-	var color := _muted(Color.from_string(str(data.get("color", "#ffffff")), Color.WHITE))
-	var res := str(data["resource"])
-	var s := (0.8 + 0.08 * tier) * SIZE  # los tiers altos, más grandes
-	var body := MeshInstance3D.new()
-	body.mesh = _body_mesh(str(data["id"]), res, tier, color)
-	body.material_override = _body_material
-	body.scale = Vector3.ONE * s
-	root.add_child(body)
-	var item := {"root": root, "body": body, "spinner": null, "cone": null, "lamps": [], "bubbles": null,
-		"seed": randf(), "state": 2}
-	match res:
-		"light":
-			var heads := 1 + int(tier >= 3) + int(tier >= 5)
-			var pole_h := 1.3 + tier * 0.18
-			# Todas las bombillas del foco en una sola malla (una llamada de dibujo)
-			var bulbs := LowPoly.new()
-			for k in heads:
-				var a := TAU * k / heads + 0.6
-				var off := Vector3(cos(a), 0, sin(a)) * (0.0 if heads == 1 else 0.28)
-				bulbs.sphere((off + Vector3(0.18, pole_h - 0.12, 0)) * s, Vector3.ONE * (0.1 + tier * 0.012), Color.WHITE, 6, 3)
-			var lamp := MeshInstance3D.new()
-			lamp.mesh = bulbs.commit()
-			lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			root.add_child(lamp)
-			item["lamps"].append(lamp)
-			var cone := MeshInstance3D.new()
-			var cm := CylinderMesh.new()
-			cm.top_radius = 0.12 * s
-			cm.bottom_radius = 0.95 + tier * 0.08
-			cm.height = (pole_h - 0.1) * s
-			cm.radial_segments = 10
-			cm.rings = 1
-			cm.cap_top = false
-			cm.cap_bottom = false
-			cone.mesh = cm
-			cone.material_override = _cone_material
-			cone.position = Vector3(0.18 * s, cm.height / 2.0, 0)
-			cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			root.add_child(cone)
-			item["cone"] = cone
-		"electricity":
-			var spinner := MeshInstance3D.new()
-			spinner.mesh = _turbine_mesh(tier, color)
-			spinner.material_override = _body_material
-			var hub := Node3D.new()
-			hub.position = Vector3(0, (0.55 + tier * 0.06) * s, 0.42 * s)
-			hub.scale = Vector3.ONE * s
-			root.add_child(hub)
-			hub.add_child(spinner)
-			item["spinner"] = spinner
-		"water":
-			var p := GPUParticles3D.new()
-			p.amount = 2 + tier
-			p.lifetime = 2.5
-			var pm := ParticleProcessMaterial.new()
-			pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-			pm.emission_sphere_radius = 0.12
-			pm.direction = Vector3.UP
-			pm.spread = 12.0
-			pm.initial_velocity_min = 0.6
-			pm.initial_velocity_max = 1.0
-			pm.gravity = Vector3(0, 0.4, 0)
-			pm.scale_min = 0.6
-			pm.scale_max = 1.2
-			p.process_material = pm
-			p.draw_pass_1 = Ambience.bubble_mesh(0.06)
-			p.position = Vector3(0, (1.05 + tier * 0.12) * s, 0)
-			p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			root.add_child(p)
-			item["bubbles"] = p
-	return item
-
-
-static func _muted(c: Color) -> Color:
-	var lum := c.get_luminance()
-	return c.lerp(Color(lum, lum, lum), DESATURATE).darkened(0.12)
-
-
-func _body_mesh(id: String, res: String, tier: int, color: Color) -> ArrayMesh:
-	if _mesh_cache.has(id):
-		return _mesh_cache[id]
-	var lp := LowPoly.new()
-	# Base común: losa de hormigón
-	lp.box(Vector3(0, 0.05, 0), Vector3(1.0, 0.1, 1.0), DARK.lightened(0.25))
-	match res:
-		"light":
-			_lamp_post(lp, tier, color)
-		"water":
-			_filter(lp, tier, color)
-		"electricity":
-			_generator(lp, tier, color)
-		_:
-			_chamber(lp, color)
-	var mesh := lp.commit()
-	_mesh_cache[id] = mesh
-	return mesh
-
-
-## Foco: poste con brazo y carcasa(s) de foco; los tiers altos, con anillo y más focos.
-func _lamp_post(lp: LowPoly, tier: int, color: Color) -> void:
-	var h := 1.3 + tier * 0.18
-	lp.cylinder(Vector3(0, 0.1, 0), Vector3(0, h, 0), 0.07, 0.05, METAL, 6)
-	var heads := 1 + int(tier >= 3) + int(tier >= 5)
-	for k in heads:
-		var a := TAU * k / heads + 0.6
-		var off := Vector3(cos(a), 0, sin(a)) * (0.0 if heads == 1 else 0.28)
-		var head := off + Vector3(0.18, h - 0.05, 0)
-		lp.cylinder(Vector3(0, h - 0.1, 0), head + Vector3(0, 0.05, 0), 0.03, 0.03, METAL, 4)
-		lp.cylinder(head + Vector3(0, 0.12, 0), head - Vector3(0, 0.08, 0), 0.08, 0.17 + tier * 0.015, color, 7)
-	if tier >= 2:
-		lp.cylinder(Vector3(0, h * 0.55, 0), Vector3(0, h * 0.55 + 0.08, 0), 0.14, 0.14, color.darkened(0.2), 8)
-	if tier >= 4:
-		lp.box(Vector3(0, 0.3, 0), Vector3(0.45, 0.35, 0.45), DARK, Basis.IDENTITY)
-
-
-## Filtro: depósito con tapas, tuberías y (tiers altos) un segundo depósito y manómetro.
-func _filter(lp: LowPoly, tier: int, color: Color) -> void:
-	var h := 0.85 + tier * 0.12
-	var tanks := 1 + int(tier >= 3) + int(tier >= 5)
-	for k in tanks:
-		var off := Vector3((k - (tanks - 1) / 2.0) * 0.42, 0, 0)
-		var r := 0.32 if tanks == 1 else 0.2
-		lp.cylinder(off + Vector3(0, 0.12, 0), off + Vector3(0, h, 0), r, r, color, 8)
-		lp.cylinder(off + Vector3(0, h, 0), off + Vector3(0, h + 0.1, 0), r * 0.9, r * 0.6, METAL, 8)
-		lp.cylinder(off + Vector3(0, 0.3, 0), off + Vector3(0, 0.36, 0), r * 1.05, r * 1.05, METAL, 8)
-	# Tuberías que entran en la arena
-	lp.cylinder(Vector3(-0.35, 0.5, 0.25), Vector3(-0.55, 0.5, 0.45), 0.05, 0.05, METAL.darkened(0.1), 5)
-	lp.cylinder(Vector3(-0.55, 0.5, 0.45), Vector3(-0.55, 0.05, 0.45), 0.05, 0.05, METAL.darkened(0.1), 5)
-	lp.cylinder(Vector3(0.3, 0.35, -0.3), Vector3(0.55, 0.35, -0.5), 0.045, 0.045, METAL.darkened(0.1), 5)
-	if tier >= 2:
-		lp.sphere(Vector3(0.0, h * 0.65, 0.33), Vector3(0.07, 0.07, 0.03), Color(0.95, 0.95, 0.9), 6, 2)
-
-
-## Generador: caja con rejillas y chimenea; la turbina va aparte (gira).
-func _generator(lp: LowPoly, tier: int, color: Color) -> void:
-	var h := 0.75 + tier * 0.1
-	lp.box(Vector3(0, 0.12 + h / 2.0, -0.05), Vector3(0.95, h, 0.75), color)
-	lp.box(Vector3(0, 0.12 + h + 0.04, -0.05), Vector3(1.0, 0.08, 0.8), color.darkened(0.25))
-	# Rejillas
-	for k in 3:
-		lp.box(Vector3(0.48, 0.3 + k * 0.15, -0.05), Vector3(0.02, 0.06, 0.55), DARK)
-	# Soporte del eje de la turbina
-	lp.cylinder(Vector3(0, 0.55 + tier * 0.06, 0.3), Vector3(0, 0.55 + tier * 0.06, 0.42), 0.08, 0.08, METAL, 6)
-	if tier >= 3:
-		lp.cylinder(Vector3(-0.3, 0.12 + h, -0.25), Vector3(-0.3, 0.12 + h + 0.4 + tier * 0.05, -0.25), 0.09, 0.07, DARK, 6)
-	if tier >= 5:
-		lp.cylinder(Vector3(0.3, 0.12 + h, -0.25), Vector3(0.3, 0.12 + h + 0.35, -0.25), 0.08, 0.06, DARK, 6)
-
-
-## Turbina (gira alrededor de su eje Z): buje y aspas; más aspas en los tiers altos.
-func _turbine_mesh(tier: int, color: Color) -> ArrayMesh:
-	var key := "turbine_%d" % tier
-	if _mesh_cache.has(key):
-		return _mesh_cache[key]
-	var lp := LowPoly.new()
-	lp.sphere(Vector3.ZERO, Vector3(0.09, 0.09, 0.07), METAL, 6, 3)
-	var blades := 3 + int(tier >= 3) + int(tier >= 5)
-	var length := 0.32 + tier * 0.03
-	for k in blades:
-		var a := TAU * k / blades
-		var dir := Vector3(cos(a), sin(a), 0)
-		var side := Vector3(-sin(a), cos(a), 0)
-		lp.tri_double(dir * 0.05, dir * length + side * 0.06, dir * length - side * 0.02 + Vector3(0, 0, 0.03), color.lightened(0.3))
-		lp.tri_double(dir * 0.05, dir * length - side * 0.02 + Vector3(0, 0, 0.03), dir * 0.05 - side * 0.04, color.lightened(0.15))
-	var mesh := lp.commit()
-	_mesh_cache[key] = mesh
-	return mesh
-
-
-## Cámara de descompresión: cápsula tumbada con ojos de buey.
-func _chamber(lp: LowPoly, color: Color) -> void:
-	lp.cylinder(Vector3(-0.5, 0.5, 0), Vector3(0.5, 0.5, 0), 0.38, 0.38, color, 10)
-	lp.sphere(Vector3(-0.5, 0.5, 0), Vector3(0.2, 0.38, 0.38), color.darkened(0.1), 8, 4)
-	lp.sphere(Vector3(0.5, 0.5, 0), Vector3(0.2, 0.38, 0.38), color.darkened(0.1), 8, 4)
-	for k in 2:
-		lp.sphere(Vector3(-0.2 + k * 0.4, 0.55, 0.37), Vector3(0.09, 0.09, 0.03), Color(0.3, 0.75, 0.95), 6, 2)
-	lp.box(Vector3(-0.35, 0.18, 0), Vector3(0.12, 0.16, 0.5), METAL)
-	lp.box(Vector3(0.35, 0.18, 0), Vector3(0.12, 0.16, 0.5), METAL)

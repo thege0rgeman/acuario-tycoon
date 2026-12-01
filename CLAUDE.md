@@ -111,3 +111,10 @@ Implementar la monetización detrás de una interfaz (`Monetization`) con versi�
 - Antes de un cambio grande, explica el plan en pocas líneas.
 - Tras cada tarea: comprueba que el proyecto abre sin errores (`godot --headless --quit` o equivalente) y di a Jordi cómo probarlo.
 - Haz commits de git pequeños con mensajes en español.
+
+## Ahorro de uso
+- Informes breves: solo resultados y decisiones pendientes.
+- Capturas solo si Jordi las pide, máximo 3. No revisar capturas en bucle.
+- Una simulación cada vez.
+- Las simulaciones largas se lanzan en segundo plano y no se vigilan: termina el turno y Jordi pedirá el resultado.
+- No reescribir archivos enteros si basta un cambio pequeño.

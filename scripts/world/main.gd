@@ -11,6 +11,7 @@ enum Mode { NONE, PLACE_CORAL, PLACE_EQUIPMENT, MOVE_EQUIPMENT }
 @onready var reef_view: Node3D = $ReefView
 @onready var equipment_view: Node3D = $EquipmentView
 @onready var staff_view: Node3D = $StaffView
+@onready var ambience: Node3D = $Ambience
 @onready var camera: Camera3D = $IsoCamera
 @onready var hud: Control = $UI/HUD
 
@@ -25,6 +26,7 @@ func _ready() -> void:
 	reef_view.setup(sand_grid)
 	equipment_view.setup(sand_grid)
 	staff_view.setup(sand_grid)
+	ambience.setup(sand_grid.world_size())
 	var half: Vector2 = sand_grid.world_size() / 2.0
 	camera.setup(cfg.get("camera", {}), Rect2(-half, half * 2.0))
 	_center_camera_on_first_reef()
@@ -48,6 +50,7 @@ func start_placing_equipment(type_id: String) -> void:
 	stop_mode()
 	mode = Mode.PLACE_EQUIPMENT
 	mode_item = type_id
+	sand_grid.set_lines_visible(true)
 	hud.show_placement("Toca una casilla libre de arena para colocar: %s" % DataLoader.equipment_types()[type_id]["name"])
 
 
@@ -55,6 +58,7 @@ func start_moving_equipment(index: int) -> void:
 	stop_mode()
 	mode = Mode.MOVE_EQUIPMENT
 	moving_index = index
+	sand_grid.set_lines_visible(true)
 	equipment_view.set_selected(index)
 	hud.show_placement("Toca una casilla libre para mover: %s (gratis)" % GameState.equipment_data(index)["name"])
 
@@ -64,6 +68,7 @@ func stop_mode() -> void:
 	mode_item = ""
 	moving_index = -1
 	reef_view.set_highlight(false)
+	sand_grid.set_lines_visible(false)
 	equipment_view.set_selected(-1)
 	hud.hide_placement()
 

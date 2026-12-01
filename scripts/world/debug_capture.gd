@@ -1,0 +1,124 @@
+extends Node
+## Herramienta de depuración: monta una partida de prueba con N salas llenas (sin tocar la
+## partida guardada), hace capturas desde varias cámaras y mide los FPS. Luego se cierra.
+## Ejecutar (con ventana, no headless):
+##   godot --path . res://scenes/debug/capture.tscn -- --shots=C:/ruta/carpeta [--rooms=6] [--prefix=parte1]
+## Escribe parte1_*.png y parte1_fps.txt en la carpeta.
+
+const DataLoader = preload("res://scripts/core/data_loader.gd")
+const MainScene = preload("res://scenes/main.tscn")
+const ROLES := ["buzo", "tecnico", "guia"]
+
+var _dir := ""
+var _rooms := 6
+var _prefix := "captura"
+var _main: Node3D
+
+
+func _ready() -> void:
+	SaveSystem.enabled = false
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--shots="):
+			_dir = arg.substr(8)
+		elif arg.begins_with("--rooms="):
+			_rooms = int(arg.substr(8))
+		elif arg.begins_with("--prefix="):
+			_prefix = arg.substr(9)
+	DisplayServer.window_set_size(Vector2i(540, 1170))
+	GameState.from_dict(_test_state(_rooms))
+	_main = MainScene.instantiate()
+	add_child(_main)
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var cam: Camera3D = _main.get_node("IsoCamera")
+	var grid: Node3D = _main.get_node("SandGrid")
+	var reef0: Vector3 = grid.cell_to_world(GameState.reefs[0]["cell"]) + Vector3(1, 0, 1)
+	var last: Vector3 = grid.cell_to_world(GameState.reefs[GameState.reefs.size() - 1]["cell"]) + Vector3(1, 0, 1)
+	var eq: Vector3 = grid.cell_to_world(GameState.equipment[0]["cell"])
+	var shots := [
+		["general", Vector3(reef0.x - 2.0, 0, reef0.z - 2.0), 46.0],
+		["arrecife", reef0, 13.0],
+		["equipos", eq, 10.0],
+		["sala_ultima", last, 18.0],
+	]
+	var fps: Array[String] = []
+	for shot: Array in shots:
+		cam.size = shot[2]
+		cam.center_on(shot[1])
+		await _wait(2.5)
+		_save(str(shot[0]))
+		fps.append("%s: %d FPS · %d llamadas de dibujo · %d k triángulos" % [shot[0], Engine.get_frames_per_second(),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
+	var f := FileAccess.open(_dir.path_join(_prefix + "_fps.txt"), FileAccess.WRITE)
+	f.store_string("\n".join(fps) + "\n" + RenderingServer.get_video_adapter_name() + "\n")
+	f.close()
+	print("\n".join(fps))
+	get_tree().quit()
+
+
+func _wait(seconds: float) -> void:
+	await get_tree().create_timer(seconds).timeout
+	await RenderingServer.frame_post_draw
+
+
+func _save(name: String) -> void:
+	if _dir == "":
+		return
+	var img := get_viewport().get_texture().get_image()
+	img.save_png(_dir.path_join("%s_%s.png" % [_prefix, name]))
+
+
+## Partida de prueba: N salas con arrecifes al nivel 4 llenos de corales de todos los tiers
+## desbloqueados (alguno construyéndose y alguno blanqueado), equipos alrededor y plantilla.
+func _test_state(rooms: int) -> Dictionary:
+	var corals_by_tier := {}
+	for id: String in DataLoader.corals():
+		var c: Dictionary = DataLoader.corals()[id]
+		if int(c.get("unlock_room", 1)) <= rooms:
+			corals_by_tier[int(c["tier"])] = id
+	var tiers: Array = corals_by_tier.keys()
+	tiers.sort()
+	var reefs: Array = []
+	var equipment: Array = []
+	var eq_by_res := {"light": [], "water": [], "electricity": []}
+	for id: String in DataLoader.equipment_types():
+		var e: Dictionary = DataLoader.equipment_types()[id]
+		if eq_by_res.has(e["resource"]) and int(e.get("unlock_room", 1)) <= rooms:
+			eq_by_res[e["resource"]].append(id)
+	var n := 0
+	for r in rooms:
+		var cell: Array = GameState.room_data(r + 1)["reef_cell"]
+		var slots: Array = []
+		for s in 10:
+			var tier: int = tiers[(s + r) % tiers.size()]
+			var slot := {"coral": corals_by_tier[tier], "build_left": 0.0, "build_total": 1.0, "health": 1.0}
+			if s == 7:
+				slot["health"] = 0.42  # blanqueado
+			if s == 9 and r == 0:
+				slot["build_left"] = 0.5  # construyéndose
+			slots.append(slot)
+		reefs.append({"type": DataLoader.room_reef_type(), "cell": cell, "level": 4, "slots": slots})
+		# Equipos alrededor del arrecife (anillo de casillas)
+		var ring: Array = []
+		for dx in range(-1, 3):
+			ring.append([int(cell[0]) + dx, int(cell[1]) - 1])
+			ring.append([int(cell[0]) + dx, int(cell[1]) + 2])
+		for res: String in ["light", "water", "electricity"]:
+			var list: Array = eq_by_res[res]
+			for k in 2:
+				var pos: Array = ring[(["light", "water", "electricity"].find(res) * 2 + k) % ring.size()]
+				var type_id: String = list[mini(list.size() - 1, (r + k) % list.size())]
+				equipment.append({"type": type_id, "cell": pos, "health": 0.3 if (r == 1 and k == 0) else 1.0})
+		n += 1
+	equipment.append({"type": "camara_descompresion", "cell": [int(reefs[0]["cell"][0]) + 2, int(reefs[0]["cell"][1]) - 2], "health": 1.0})
+	var staff: Array = []
+	for i in 6:
+		var c: Array = reefs[i % reefs.size()]["cell"]
+		staff.append({"id": i + 1, "name": "Prueba %d" % (i + 1), "role": ROLES[i % 3], "rank": 1, "trait": "",
+			"salary": 25, "pos": [float(c[0]) - 1.5 + i * 0.3, float(c[1]) + 0.5], "oxygen": 1.0})
+	return {"money": 1e9, "reefs": reefs, "equipment": equipment, "staff": staff, "next_staff_id": 7,
+		"rooms_open": rooms, "room_levels": [4, 4, 3, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1].slice(0, rooms),
+		"workshop_unlocked": true, "workshop_seen": true, "popularity": 50}

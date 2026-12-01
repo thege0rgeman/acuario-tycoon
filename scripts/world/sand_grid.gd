@@ -2,6 +2,8 @@ extends Node3D
 ## Suelo de arena low-poly (flat shading) con líneas de cuadrícula encima.
 ## Centrado en el origen; cada celda mide `cell_size` metros.
 
+const LowPoly = preload("res://scripts/world/lowpoly.gd")
+
 var grid_width: int = 20
 var grid_depth: int = 20
 var cell_size: float = 2.0
@@ -21,7 +23,8 @@ func build(cfg: Dictionary) -> void:
 	for child in get_children():
 		child.queue_free()
 	_sand = _build_sand(jitter, sand_color)
-	_lines = _build_lines(jitter + 0.03, line_color)
+	_lines = _build_lines(0.24, line_color)
+	_lines.visible = false
 	add_child(_sand)
 	add_child(_lines)
 
@@ -58,50 +61,63 @@ func world_to_cell(pos: Vector3) -> Vector2i:
 	return c
 
 
+## Arena con ondulaciones suaves (flat shading) y un borde que se funde con la niebla.
+## Las cáusticas animadas las pinta el shader assets/shaders/sand.gdshader.
 func _build_sand(jitter: float, color: Color) -> MeshInstance3D:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1234  # siempre el mismo relieve
-	var origin := -world_size() / 2.0
-	var heights: Array = []
-	for z in grid_depth + 1:
+	var size := world_size()
+	var border := 16.0              # metros de arena fuera de la cuadrícula
+	var step := cell_size / 2.0     # resolución del relieve
+	var nx := int(ceil((size.x + border * 2.0) / step))
+	var nz := int(ceil((size.y + border * 2.0) / step))
+	var x0 := -size.x / 2.0 - border
+	var z0 := -size.y / 2.0 - border
+	var pts: Array = []
+	for iz in nz + 1:
 		var row: Array = []
-		for x in grid_width + 1:
-			row.append(rng.randf_range(-jitter, jitter))
-		heights.append(row)
-
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for z in grid_depth:
-		for x in grid_width:
-			var p := func(ix: int, iz: int) -> Vector3:
-				return Vector3(origin.x + ix * cell_size, heights[iz][ix], origin.y + iz * cell_size)
-			var a: Vector3 = p.call(x, z)
-			var b: Vector3 = p.call(x + 1, z)
-			var c: Vector3 = p.call(x + 1, z + 1)
-			var d: Vector3 = p.call(x, z + 1)
-			_add_flat_tri(st, a, b, c)
-			_add_flat_tri(st, a, c, d)
-
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 1.0
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-
+		for ix in nx + 1:
+			var x := x0 + ix * step
+			var z := z0 + iz * step
+			# Ondulaciones (dunas pequeñas en diagonal) + ruido
+			var h := 0.11 * sin(x * 0.85 + 0.6 * sin(z * 0.28)) + 0.05 * sin(z * 0.45 + x * 0.2)
+			h += rng.randf_range(-jitter, jitter)
+			# Fuera de la cuadrícula el suelo baja un poco y se oscurece
+			var out := maxf(absf(x) - size.x / 2.0, absf(z) - size.y / 2.0)
+			if out > 0.0:
+				h -= out * 0.06
+			row.append(Vector3(x, h, z))
+		pts.append(row)
+	var lp := LowPoly.new()
+	for iz in nz:
+		for ix in nx:
+			var a: Vector3 = pts[iz][ix]
+			var b: Vector3 = pts[iz][ix + 1]
+			var c: Vector3 = pts[iz + 1][ix + 1]
+			var d: Vector3 = pts[iz + 1][ix]
+			var center := (a + c) / 2.0
+			var out := maxf(absf(center.x) - size.x / 2.0, absf(center.z) - size.y / 2.0)
+			var shade := 1.0 + rng.randf_range(-0.035, 0.035)
+			var col := color * shade
+			if out > 0.0:
+				col = col.lerp(Color(0.32, 0.36, 0.38), clampf(out / border, 0.0, 1.0) * 0.6)
+			col.a = 1.0
+			lp.tri_facing(a, b, c, col)
+			lp.tri_facing(a, c, d, col)
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://assets/shaders/sand.gdshader")
 	var mi := MeshInstance3D.new()
 	mi.name = "Sand"
-	mi.mesh = st.commit()
+	mi.mesh = lp.commit()
 	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
 
 
-## Triángulo con una sola normal (aspecto facetado low-poly).
-func _add_flat_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
-	var n := (b - a).cross(c - a).normalized()
-	if n.y < 0.0:
-		n = -n
-	for v in [a, b, c]:
-		st.set_normal(n)
-		st.add_vertex(v)
+## La cuadrícula solo se ve al colocar o mover equipos.
+func set_lines_visible(v: bool) -> void:
+	if _lines != null:
+		_lines.visible = v
 
 
 func _build_lines(height: float, color: Color) -> MeshInstance3D:

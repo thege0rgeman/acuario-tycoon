@@ -29,6 +29,8 @@ void fragment() {
 	c *= 1.0 - v_building * 0.55;
 	ALBEDO = c;
 	ROUGHNESS = 0.85;
+	RIM = 0.55;  // rim light turquesa (ARTE.md §3)
+	RIM_TINT = 0.25;
 	float beat = mix(1.0, 0.55 + 0.45 * sin(TIME * 2.2 + v_phase), pulse);
 	float tip = clamp(COLOR.a, 0.0, 1.0);
 	EMISSION = base * glow * beat * (1.0 - v_bleach) * (1.0 - v_building) * (0.4 + tip);

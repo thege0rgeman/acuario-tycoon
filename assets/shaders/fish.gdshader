@@ -36,5 +36,7 @@ void fragment() {
 	vec3 base = pow(COLOR.rgb, vec3(2.2));
 	ALBEDO = base;
 	ROUGHNESS = 0.6;
+	RIM = 0.5;  // rim light turquesa (ARTE.md §3)
+	RIM_TINT = 0.25;
 	EMISSION = base * glow * COLOR.a;
 }

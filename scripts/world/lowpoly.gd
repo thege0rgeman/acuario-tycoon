@@ -118,4 +118,8 @@ static func vertex_color_material(roughness: float = 0.95) -> StandardMaterial3D
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true
 	mat.roughness = roughness
+	# Rim light (ARTE.md §3): la luz turquesa de contra (RimLight) recorta las siluetas.
+	mat.rim_enabled = true
+	mat.rim = 0.5
+	mat.rim_tint = 0.3
 	return mat

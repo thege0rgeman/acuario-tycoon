@@ -7,10 +7,10 @@ $lines = Get-Content $Log -Encoding UTF8
 $inTable = $false
 foreach ($l in $lines) {
     if ($l -match '^===== Expedici') { Write-Host ""; Write-Host $l -ForegroundColor Cyan; continue }
-    if ($l -match "^sala`tcu") { $inTable = $true; Write-Host $l; continue }
+    if ($l -match "^sala`t(cu|precio)") { $inTable = $true; Write-Host $l; continue }
     if ($inTable) {
         if ($l -match "^\d+`t") { Write-Host $l; continue } else { $inTable = $false }
     }
     if ($l -match '^(Espera más larga|Peor semana|Dinero parado|Días con compra importante|Expedición \d+:)') { Write-Host $l }
 }
-if (-not ($lines -match '^Expedición 2:')) { Write-Host ""; Write-Host "La simulación aún no ha terminado (último día: $(($lines -match '^\[día' | Select-Object -Last 1)))" -ForegroundColor Yellow }
+if (-not ($lines -match '^Simulación: ')) { Write-Host ""; Write-Host "La simulación aún no ha terminado (último día: $(($lines -match '^\[día' | Select-Object -Last 1)))" -ForegroundColor Yellow }

@@ -375,7 +375,7 @@ niveles de sala y marketing es de la Fase 4b; el prestigio, de una fase propia d
 | Campaña de marketing | `economy.json` `marketing_*` | mejora infinita: **+2 % visitantes** (taquilla y pago de grupos) por nivel; precio 1.000 $ × **1,5^nivel** |
 | Sueldos | `staff.json` | sueldo base (rango 1) = **1,5 % del ingreso bruto medio de la última hora** (media móvil, se ajusta poco a poco; mínimo 25 $/min). Sin saltos de etapa. Roles, rangos y rasgos multiplican igual que antes. Contratar = 30 × sueldo actual. `stage_salaries` solo escala ya los precios del taller |
 | Equipos | `equipment.json` | precio por unidad de capacidad **×2,5 por tier**: 10 · 25 · 62,5 · 156 · 391 · 977 $/unidad (T1 de Luz) |
-| Límite offline (supuesto) | `tests/sim_calendar.gd` | 30 min; **1 h desde la sala 6** y **2 h desde la sala 10** (lo dará la investigación en la Fase 4b) |
+| Límite offline (supuesto) | `tests/sim_calendar.gd` | ~~30 min; 1 h desde la sala 6 y 2 h desde la sala 10~~ → sustituido en §19 (máx. gratuito 1 h; 3 h con el Generador de reserva) |
 
 Bot: sube un nivel de sala si el +10 % de Atractivo de esa sala se amortiza en < 45 min (o si tiene las plataformas llenas
 y el nivel cuesta < 10 % de su dinero); compra marketing si el +2 % de ingreso bruto se amortiza en < 45 min; nada de esto
@@ -392,8 +392,8 @@ mientras ahorra para la siguiente sala.
 
 | Rama | Nodos (en orden) |
 |---|---|
-| Marea | +1 h offline · empezar con 2.000 $ · empezar con la sala 2 abierta · +1 h offline · empezar con 50.000 $ · +1 h offline |
-| Visitantes | +5 % pago de grupos · Autoaceptar desde el inicio · +5 % taquilla · +1 ranura de grupo · +5 % pago de grupos · +5 % taquilla |
+| Marea | +15 min offline · empezar con 2.000 $ · empezar con la sala 2 abierta · +15 min offline · empezar con 50.000 $ · +15 min offline (§19: antes +1 h cada uno) |
+| Visitantes | +5 % pago de grupos · +5 % taquilla · +1 ranura de grupo · +5 % pago de grupos · +5 % taquilla · Autoaceptar desde el inicio (§19: pasa al último nodo) |
 | Corales | +5 % Atractivo (× 6) |
 | Infraestructura | +5 % capacidad de equipos · +10 % capacidad · +5 % capacidad · +10 % capacidad · +5 % capacidad · +5 % capacidad (§19: las "+1 plataforma por sala" pasan a +10 %) |
 | Personal | −5 % sueldos (× 6) |
@@ -433,3 +433,24 @@ Notas:
 - **Calibración A4** (`tests/proposals/rooms_A4.json`): sala 10 el día 14,8 y sala 15 el día 49,8; espera más larga 7 días; peor semana 3 de 7 días con compra importante (días 25-31); dinero parado máx. 0,05 días de ingresos. Precios clave: sala 10 3,4 B · 13 18 B · 14 100 B · 15 160 B.
 - **Validación de A3 con 2.ª expedición**: 1.ª partida, sala 15 el día 56,6 (espera más larga 10,8 días, sala 13→14); 73 perlas. **2.ª partida: sala 15 el día 11,3** (objetivo ~28). Demasiado rápida; ajuste propuesto pendiente del visto bueno de Jordi.
 - Validación de A4 con 2.ª expedición: se lanza con `tools\simular.bat`; resumen con `tools\resultados.bat`.
+
+### Ajustes tras la 2.ª partida demasiado rápida y nuevo límite offline (decisiones de Jordi)
+La 2.ª partida de A3 llegó a la sala 15 el día 11,3; el objetivo es **~28 días**. Causas: Autoaceptar desde el inicio
+(en la 1.ª partida la simulación no lo daba nunca, así que sin jugar solo entraba la taquilla) y +1 h de offline por nodo.
+
+| Cambio | Dónde | Valor |
+|---|---|---|
+| Objetivo de compras importantes | `tests/sim_calendar.gd` | **3 de cada 7 días** (antes 5); los otros días los cubren la investigación y los objetivos diarios |
+| Autoaceptar en la 1.ª partida | `tests/sim_calendar.gd` `AUTOACCEPT_ROOM` | la simulación lo da **desde la sala 5** (llegará por investigación, §8: ~150 PC); también acepta grupos sin jugar |
+| Autoaceptar en el árbol | `prestige.json` | pasa al **último nodo de Visitantes** (22 perlas): solo adelanta las salas 1-4 |
+| Offline en el árbol | `prestige.json` | **+15 min por nodo** (antes +1 h) |
+| Perlas | `prestige.json` `pearl_scale` | **2,5** (antes 3,5): ~52 perlas en lugar de 73 con el mismo dinero |
+| Límite offline gratuito | `tests/sim_calendar.gd` | **30 min** al inicio y **1 h desde la sala 6** (investigación). Máximo gratuito: **1 h** (desaparece el paso a 2 h de la sala 10) |
+| Generador de reserva | compra única **4,99 €** (Fase 7) · simulación `--paid` | offline **3 h desde el inicio** |
+| Ventajas de prestigio de offline | — | los +15 min por nodo se suman tanto al límite gratuito como al de pago |
+| Objetivo del jugador que paga | — | terminar la 1.ª partida un **25-35 % antes** que el gratuito |
+
+Simulaciones (las lanza Jordi con `tools\simular.bat`, una detrás de otra, con punto de guardado; resumen con `toolsesultados.bat`):
+1. Recalibración del calendario A con el jugador gratuito (precios de referencia de niveles: rooms_A4) → `tests/proposals/rooms_A5.json`.
+2. Validación de rooms_A5 con 2.ª expedición (jugador gratuito).
+3. Validación de rooms_A5 con jugador que paga, solo la 1.ª partida.

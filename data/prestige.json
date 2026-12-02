@@ -1,7 +1,7 @@
 {
 	"_fuente": "PROPUESTA docs/ECONOMIA.md §16 y §18 (Nueva expedición). Solo lo usa la simulación hasta la fase de prestigio. Perlas negras al reiniciar = floor(pearl_scale x raíz(dinero total ganado / pearl_unit)). Coste de los nodos de cada rama = node_costs[posición].",
 	"unlock_room": 12,
-	"pearl_scale": 3.5,
+	"pearl_scale": 2.5,
 	"pearl_unit": 1000000000,
 	"node_costs": [2, 4, 7, 11, 16, 22],
 	"branches": [
@@ -9,12 +9,12 @@
 			"id": "marea",
 			"name": "Marea",
 			"nodes": [
-				{"text": "+1 h de progreso offline", "perk": "offline_hours", "value": 1},
+				{"text": "+15 min de progreso offline", "perk": "offline_hours", "value": 0.25},
 				{"text": "Empezar con 2.000 $", "perk": "start_money", "value": 2000},
 				{"text": "Empezar con la sala 2 abierta", "perk": "start_rooms", "value": 1},
-				{"text": "+1 h de progreso offline", "perk": "offline_hours", "value": 1},
+				{"text": "+15 min de progreso offline", "perk": "offline_hours", "value": 0.25},
 				{"text": "Empezar con 50.000 $", "perk": "start_money", "value": 48000},
-				{"text": "+1 h de progreso offline", "perk": "offline_hours", "value": 1}
+				{"text": "+15 min de progreso offline", "perk": "offline_hours", "value": 0.25}
 			]
 		},
 		{
@@ -22,11 +22,11 @@
 			"name": "Visitantes",
 			"nodes": [
 				{"text": "+5 % pago de grupos", "perk": "group_payment", "value": 0.05},
-				{"text": "Autoaceptar grupos desde el inicio", "perk": "autoaccept", "value": 1},
 				{"text": "+5 % taquilla", "perk": "ticket", "value": 0.05},
 				{"text": "+1 ranura de grupo", "perk": "group_slots", "value": 1},
 				{"text": "+5 % pago de grupos", "perk": "group_payment", "value": 0.05},
-				{"text": "+5 % taquilla", "perk": "ticket", "value": 0.05}
+				{"text": "+5 % taquilla", "perk": "ticket", "value": 0.05},
+				{"text": "Autoaceptar grupos desde el inicio", "perk": "autoaccept", "value": 1}
 			]
 		},
 		{

@@ -3,12 +3,14 @@ extends Node
 ##   4 sesiones al día de 10 min activos (8, 14, 19 y 23 h) en las que juega el bot.
 ##   Entre sesiones solo hay progreso offline (taquilla + grupos ya activos; los empleados
 ##   siguen trabajando). El resto del hueco no cuenta (la noche es el más largo).
-##   Límite offline (PROPUESTA §18, lo dará la investigación en la Fase 4b): 30 min, 1 h desde
-##   la sala 6 y 2 h desde la sala 10, más las horas de las perlas de prestigio.
+##   Límite offline (§19): jugador gratuito 30 min y 1 h desde la sala 6 (investigación);
+##   con --paid (compra única "Generador de reserva") 3 h desde el inicio. Las perlas de
+##   prestigio (+15 min por nodo) se suman en ambos casos. Autoaceptar desde la sala 5 (§8).
 ## Ejecutar:  godot --headless --path . res://tests/sim_calendar.tscn
 ##   -- --rooms=ruta.json          prueba otras salas (precios y Atractivo mínimo)
 ##   -- --calibrate=A|B --out=ruta  modo calibración: las salas se abren solas en el día objetivo
 ##                                  del calendario A o B y se escribe una propuesta de salas.
+##   -- --paid                     jugador que ha comprado el Generador de reserva (offline 3 h)
 ##   -- --expeditions=2             al abrir la sala 15 hace una "Nueva expedición" (§16, §18):
 ##                                  gana Perlas negras, el bot las gasta y juega otra partida.
 
@@ -47,12 +49,15 @@ const ATT_SHARE := 0.8    # parte del Atractivo del día objetivo que se pide co
 ## Objetivos desde la sala 10 (§19): compra importante = gasto del día >= IMPORTANT_SHARE del
 ## dinero ahorrado; al menos IMPORTANT_DAYS de cada 7 días; dinero parado <= PARKED_DAYS días de ingresos.
 const IMPORTANT_SHARE := 0.05
+## Autoaceptar supuesto por investigación (ECONOMIA.md §8: ~150 PC, hacia la sala 5).
+const AUTOACCEPT_ROOM := 5
 const IMPORTANT_DAYS := 3  # §19: aceptado 3 de 7 (Jordi); el resto, investigación y objetivos diarios
 const PARKED_DAYS := 2.0
 
 var _calibrate := ""
 var _out := ""
 var _expeditions := 1
+var _paid := false  # Generador de reserva (compra única): offline máx. 3 h
 var _sim_seconds := 0.0  # segundos simulados (activos + offline)
 var _calib: Array = []   # [{room, sim_seconds, income, attraction}]
 var _bot: Bot
@@ -72,6 +77,8 @@ func _ready() -> void:
 			_calibrate = arg.substr(12)
 		elif arg.begins_with("--out="):
 			_out = arg.substr(6)
+		elif arg == "--paid":
+			_paid = true
 		elif arg.begins_with("--expeditions="):
 			_expeditions = maxi(1, int(arg.substr(14)))
 		elif arg.begins_with("--checkpoint="):
@@ -355,11 +362,12 @@ func _report(res: Dictionary) -> void:
 			print("%d	%s	%s" % [n, _fmt(minf(before, price)), _fmt(maxf(0.0, before - price))])
 
 
-## Límite offline supuesto (investigación de la Fase 4b) + horas de prestigio.
+## Límite offline (§19): gratuito 30 min, 1 h desde la sala 6 (investigación); con el
+## Generador de reserva, 3 h desde el inicio. Más las horas de prestigio en ambos casos.
 func _offline_cap() -> float:
 	var hours := 0.5
-	if GameState.rooms_open >= 10:
-		hours = 2.0
+	if _paid:
+		hours = 3.0
 	elif GameState.rooms_open >= 6:
 		hours = 1.0
 	return (hours + GameState.perk("offline_hours")) * 3600.0
@@ -367,8 +375,8 @@ func _offline_cap() -> float:
 
 func _offline(seconds: float) -> void:
 	Economy.tick_interval = TICK_OFFLINE
-	if GameState.perk("autoaccept") > 0.0:
-		# Autoaceptar: se aceptan grupos también sin jugar.
+	if GameState.perk("autoaccept") > 0.0 or GameState.rooms_open >= AUTOACCEPT_ROOM:
+		# Autoaceptar (investigación hacia la sala 5, §8; o ventaja de prestigio): se aceptan grupos también sin jugar.
 		var left := seconds
 		while left > 0.0:
 			var step := minf(60.0, left)

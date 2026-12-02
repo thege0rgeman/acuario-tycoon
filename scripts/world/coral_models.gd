@@ -102,8 +102,8 @@ static func _staghorn(lp: LowPoly, rng: RandomNumberGenerator, c: Color) -> void
 
 ## T3 cerebro: esfera achatada con surcos sinuosos (bandas claras y oscuras).
 static func _brain(lp: LowPoly, rng: RandomNumberGenerator, c: Color) -> void:
-	var rings := 6
-	var segs := 16
+	var rings := 5
+	var segs := 12
 	var pts: Array = []
 	for i in rings + 1:
 		var phi := PI / 2.0 * i / rings
@@ -160,17 +160,14 @@ static func _fan(lp: LowPoly, rng: RandomNumberGenerator, c: Color) -> void:
 static func _bar(lp: LowPoly, a: Vector3, b: Vector3, w: float, col: Color) -> void:
 	var dir := (b - a).normalized()
 	var side := dir.cross(Vector3.FORWARD).normalized() * w
-	var up := Vector3.FORWARD * w
 	lp.tri_double(a - side, b - side, b + side, col)
 	lp.tri_double(a - side, b + side, a + side, col)
-	lp.tri_double(a - up, b - up, b + up, col.darkened(0.15))
-	lp.tri_double(a - up, b + up, a + up, col.darkened(0.15))
 
 
 ## T5 fuego: púas (conos) que salen de una base, naranjas con puntas claras.
 static func _fire(lp: LowPoly, rng: RandomNumberGenerator, c: Color) -> void:
 	lp.sphere(Vector3(0, 0.08, 0), Vector3(0.38, 0.14, 0.38), _col(c, -0.35, 0.1), 7, 3, 0.03, 3)
-	for i in 11:
+	for i in 8:
 		var a := rng.randf() * TAU
 		var r := sqrt(rng.randf()) * 0.3
 		var from := Vector3(cos(a) * r, 0.1, sin(a) * r)

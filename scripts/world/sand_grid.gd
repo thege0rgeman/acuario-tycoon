@@ -40,7 +40,8 @@ func build(cfg: Dictionary) -> void:
 func _build_station() -> void:
 	var rock := LowPoly.new()
 	var glow := LowPoly.new()
-	Station.build_massif(rock, glow)
+	var win := LowPoly.new()
+	Station.build_massif(rock, glow, win)
 	var mi := MeshInstance3D.new()
 	mi.name = "Macizo"
 	mi.mesh = rock.commit(false)
@@ -54,6 +55,13 @@ func _build_station() -> void:
 	gi.material_override = gmat
 	gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(gi)
+	# Ventanas de las paredes y los pasillos: apagadas (se encenderán con las salas)
+	var wi := MeshInstance3D.new()
+	wi.name = "Ventanas"
+	wi.mesh = win.commit(false)
+	wi.material_override = LowPoly.vertex_color_material(0.35)
+	wi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(wi)
 	var lift := MeshInstance3D.new()
 	lift.name = "Ascensor"
 	lift.mesh = Station.elevator_mesh()
@@ -75,8 +83,9 @@ func _build_dormant() -> void:
 	if _dormant != null:
 		_dormant.queue_free()
 	var lp := LowPoly.new()
+	var pilot := LowPoly.new()
 	for n in range(GameState.rooms_open + 1, Station.room_count() + 1):
-		Station.dormant_room(lp, n)
+		Station.dormant_room(lp, pilot, n)
 	_dormant = MeshInstance3D.new()
 	_dormant.name = "SalasDormidas"
 	_dormant.mesh = lp.commit(false)
@@ -85,6 +94,16 @@ func _build_dormant() -> void:
 	_dormant.material_override = mat
 	_dormant.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_dormant)
+	if pilot.mark() > 0:
+		var pi := MeshInstance3D.new()
+		pi.name = "LucesPiloto"
+		pi.mesh = pilot.commit(false)
+		var pmat := ShaderMaterial.new()
+		pmat.shader = PROP_SHADER
+		pmat.set_shader_parameter("emission", 1.2)
+		pi.material_override = pmat
+		pi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_dormant.add_child(pi)
 
 
 ## Tamaño total en metros (X, Z).
@@ -135,7 +154,7 @@ func _build_sand(jitter: float, color: Color) -> MeshInstance3D:
 	rng.seed = 1234  # siempre el mismo relieve
 	var size := world_size()
 	var border := 16.0              # metros de arena fuera de la cuadrícula
-	var step := cell_size * 0.625   # resolución del relieve (1,25 m: menos triángulos)
+	var step := cell_size * 1.25    # resolución del relieve (2,5 m: casi todo queda bajo el macizo)
 	var nx := int(ceil((size.x + border * 2.0) / step))
 	var nz := int(ceil((size.y + border * 2.0) / step))
 	var x0 := -size.x / 2.0 - border

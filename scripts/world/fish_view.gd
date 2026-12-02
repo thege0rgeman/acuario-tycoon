@@ -8,7 +8,7 @@ const DataLoader = preload("res://scripts/core/data_loader.gd")
 const LowPoly = preload("res://scripts/world/lowpoly.gd")
 const FISH_SHADER = preload("res://assets/shaders/fish.gdshader")
 
-const MAX_FISH := 300          # límite total (móviles de gama media; con 13 salas, < 200.000 triángulos)
+const MAX_FISH := 240          # límite total (móviles de gama media; con 13 salas, < 200.000 triángulos)
 const MAX_PER_GROUP := 18      # por especie y arrecife
 const FISH_PER_CORAL := 2.5
 const REFRESH_SECONDS := 4.0   # la salud cambia despacio: se recalcula cada pocos segundos
@@ -206,7 +206,12 @@ static func _fish_mesh(sp: Dictionary) -> ArrayMesh:
 		for i in 5:
 			var x := (0.2 - i * 0.12) * length
 			lp.tri_double(Vector3(x, h * 0.4, 0), Vector3(x - 0.05 * length, h * 1.3, 0), Vector3(x - 0.08 * length, h * 0.4, 0), fin_c)
-	# Ojos
+	# Ojos: un rombo plano a cada lado (a esta distancia no hace falta una esfera)
+	var eye := Color(0.05, 0.05, 0.05, 0.0)
 	for side in [-1.0, 1.0]:
-		lp.sphere(Vector3(0.33 * length, h * 0.12, side * w * 0.36), Vector3.ONE * h * 0.09, Color(0.05, 0.05, 0.05, 0.0), 4, 2)
+		var e := Vector3(0.33 * length, h * 0.12, side * w * 0.37)
+		var r := h * 0.1
+		var out := Vector3(0, 0, side)
+		lp.tri_facing(e + Vector3(r, 0, 0), e + Vector3(0, r, 0), e + Vector3(-r, 0, 0), eye, out)
+		lp.tri_facing(e + Vector3(r, 0, 0), e + Vector3(-r, 0, 0), e + Vector3(0, -r, 0), eye, out)
 	return lp.commit()

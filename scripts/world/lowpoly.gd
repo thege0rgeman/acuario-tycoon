@@ -126,6 +126,8 @@ func cylinder(from: Vector3, to: Vector3, bottom_radius: float, top_radius: floa
 	m.radial_segments = segments
 	m.rings = 1
 	m.cap_top = top_radius > 0.0
+	# La tapa de abajo de una pieza que sube no se ve nunca desde la cámara isométrica (de arriba)
+	m.cap_bottom = (to - from).normalized().y < 0.5
 	add_mesh(m, Transform3D(_basis_towards(to - from), (from + to) / 2.0), color)
 
 

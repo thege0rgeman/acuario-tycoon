@@ -8,7 +8,7 @@ const DataLoader = preload("res://scripts/core/data_loader.gd")
 const LowPoly = preload("res://scripts/world/lowpoly.gd")
 const FISH_SHADER = preload("res://assets/shaders/fish.gdshader")
 
-const MAX_FISH := 320          # límite total (móviles de gama media; con 13 salas, < 200.000 triángulos)
+const MAX_FISH := 300          # límite total (móviles de gama media; con 13 salas, < 200.000 triángulos)
 const MAX_PER_GROUP := 18      # por especie y arrecife
 const FISH_PER_CORAL := 2.5
 const REFRESH_SECONDS := 4.0   # la salud cambia despacio: se recalcula cada pocos segundos

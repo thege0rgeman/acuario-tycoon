@@ -393,7 +393,7 @@ func _build_static() -> void:
 		ContactShadow.append(shadow_v, shadow_c, Vector3(center.x, ContactShadow.HEIGHT, center.z), Diorama.ROCK_RADIUS * 1.55, 0.6)
 		if RoomThemes.theme(room).get("dark", false):
 			# Fosa abisal: la arena de alrededor se hunde en la oscuridad
-			ContactShadow.append(shadow_v, shadow_c, Vector3(center.x, ContactShadow.HEIGHT + 0.01, center.z), 4.6, 0.8)
+			ContactShadow.append(shadow_v, shadow_c, Vector3(center.x, ContactShadow.HEIGHT + 0.01, center.z), 5.2, 1.0)
 		Diorama.decor(decor, center, top, r)
 		Diorama.dome_glass(glass, center, shape)
 		Diorama.dome_frame(frame, center, shape)

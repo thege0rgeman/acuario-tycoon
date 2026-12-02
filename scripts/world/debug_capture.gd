@@ -14,6 +14,7 @@ var _dir := ProjectSettings.globalize_path("res://capturas")  # en .gitignore
 var _rooms := 6
 var _prefix := "captura"
 var _main: Node3D
+var _close: Array[int] = []  # --salas=7,12: solo vista general y primer plano de esas salas
 var _tris := false  # --tris: solo cuenta triángulos por parte del mundo y sale
 
 
@@ -24,6 +25,9 @@ func _ready() -> void:
 			_dir = arg.substr(8)
 		elif arg.begins_with("--rooms="):
 			_rooms = int(arg.substr(8))
+		elif arg.begins_with("--salas="):
+			for part in arg.substr(8).split(","):
+				_close.append(int(part))
 		elif arg == "--tris":
 			_tris = true
 		elif arg.begins_with("--prefix="):
@@ -61,6 +65,11 @@ func _run() -> void:
 		["equipos", eq, 10.0],
 		["sala_ultima", last, 18.0],
 	]
+	if not _close.is_empty():
+		shots = [shots[0]]
+		for n: int in _close:
+			var c: Array = GameState.room_data(n)["reef_cell"]
+			shots.append(["sala%d" % n, grid.cell_to_world(Vector2i(int(c[0]), int(c[1]))) + Vector3(1, 0, 1), 11.0])
 	var fps: Array[String] = []
 	for shot: Array in shots:
 		cam.size = shot[2]
@@ -71,6 +80,11 @@ func _run() -> void:
 			1000.0 / maxf(1.0, Engine.get_frames_per_second()),
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
+	if not _close.is_empty():
+		print("
+".join(fps))
+		get_tree().quit()
+		return
 	# Panel CONSTRUIR abierto (fuentes, iconos y botones)
 	var hud: Control = _main.get_node("UI/HUD")
 	hud.open_tab(0)

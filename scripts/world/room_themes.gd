@@ -11,6 +11,7 @@ extends RefCounted
 const LowPoly = preload("res://scripts/world/lowpoly.gd")
 const Palette = preload("res://scripts/world/palette.gd")
 const ANIM_SHADER = preload("res://assets/shaders/prop_anim.gdshader")
+const Diorama = preload("res://scripts/world/diorama.gd")
 
 const WHITE := Color("#EEF3F5")
 const WOOD := Color("#8A6A4F")
@@ -25,12 +26,12 @@ const THEMES := {
 	4: {"name": "Laboratorio de biología", "accent": Color("#E6F4FF"), "dome": {"seg": 6, "rings": 3, "ribs": 6, "rib_w": 0.03}},
 	5: {"name": "Planta depuradora", "accent": Color("#3FA9FF"), "dome": {"h": 0.85}},
 	6: {"name": "Criadero de corales", "accent": Color("#B07CFF"), "dome": {"h": 0.9}},
-	7: {"name": "Sala de medusas", "accent": Color("#7C6BFF"), "dome": {"h": 1.5, "r": 0.96, "ribs": 8}, "glass": Color("#3A3F8F"), "floor": Color("#3C3F5C")},
+	7: {"name": "Sala de medusas", "accent": Color("#7C6BFF"), "dome": {"h": 1.5, "r": 0.96, "ribs": 8}, "glass": Color("#3A3F8F"), "floor": Color("#3C3F5C"), "light": [Color("#8A7CFF"), 1.2]},
 	8: {"name": "Central mareomotriz", "accent": Color("#FF8A2A"), "dome": {"h": 0.72, "top": {"r": 0.5, "h": 0.5}}},
 	9: {"name": "Cueva de pulpos", "accent": Color("#FF4FA0"), "dome": {"h": 0.8}, "floor": Color("#5A514C")},
 	10: {"name": "Restaurante submarino", "accent": Color("#FFB347"), "dome": {"h": 0.85, "r": 1.04, "ribs": 12, "rib_w": 0.045}},
 	11: {"name": "Tienda de recuerdos", "accent": Color("#8BE05F"), "dome": {"h": 0.95}},
-	12: {"name": "Fosa abisal", "accent": Color("#2CE6D6"), "dome": {"h": 1.0}, "glass": Color("#123047"), "floor": Color("#1E2428"), "dark": true},
+	12: {"name": "Fosa abisal", "accent": Color("#2CE6D6"), "dome": {"h": 1.0}, "glass": Color("#123047"), "floor": Color("#1E2428"), "dark": true, "light": [Color.WHITE, -2.5]},
 	13: {"name": "Centro de buceo", "accent": Color("#FFD23F"), "dome": {"h": 0.8}},
 	14: {"name": "Hotel submarino", "accent": Color("#C9A253"), "dome": {"h": 0.95}},
 	15: {"name": "Santuario de ballenas", "accent": Color("#5FA8FF"), "dome": {"h": 1.35, "r": 1.12, "seg": 24, "ribs": 8}},
@@ -52,7 +53,7 @@ static func dome_shape(room: int) -> Dictionary:
 ## Tinte del cristal: el turquesa de la paleta teñido con el acento (o el propio de la sala).
 static func glass_tint(room: int) -> Color:
 	var t := theme(room)
-	return t.get("glass", Palette.GLASS_RIM.lerp(t["accent"], 0.4))
+	return t.get("glass", Palette.GLASS_RIM.lerp(t["accent"], 0.65))
 
 
 ## Construye el atrezo de la sala `room` con su roca centrada en `center` y la cara de arriba a `top`.
@@ -61,6 +62,16 @@ static func build(room: int, center: Vector3, top: float, props: LowPoly, glow: 
 	var ctx := {"c": center, "top": top, "p": props, "g": glow, "n": parent, "a": t["accent"], "room": room}
 	if t.has("floor"):
 		_floor(ctx, t["floor"])
+	# Anillo luminoso del color de acento en la base de la cúpula: se reconoce la sala de lejos
+	_accent_ring(ctx, dome_shape(room))
+	if t.has("light"):
+		var l := OmniLight3D.new()
+		l.light_color = t["light"][0]
+		l.light_energy = float(t["light"][1])  # negativa = oscurece (Fosa abisal)
+		l.omni_range = 4.2
+		l.light_specular = 0.0
+		l.position = center + Vector3(0, 1.6, 0)
+		parent.add_child(l)
 	match room:
 		1: _entrance(ctx)
 		2: _shallow(ctx)
@@ -98,7 +109,8 @@ static func _floor(ctx: Dictionary, col: Color) -> void:
 	for i in n:
 		var a1 := TAU * i / n
 		var a2 := TAU * (i + 1) / n
-		lp.tri_facing(_at(ctx, 0, 0, 0.012), _at(ctx, cos(a1) * 2.0, sin(a1) * 2.0, 0.012), _at(ctx, cos(a2) * 2.0, sin(a2) * 2.0, 0.012), col)
+		# Por encima de la cara de arriba de la roca (que sube hasta ~0,05)
+		lp.tri_facing(_at(ctx, 0, 0, 0.06), _at(ctx, cos(a1) * 1.95, sin(a1) * 1.95, 0.06), _at(ctx, cos(a2) * 1.95, sin(a2) * 1.95, 0.06), col)
 
 
 ## Personita "chibi" (cabezona): cuerpo, cabeza y, si se pide, gorro.
@@ -107,6 +119,16 @@ static func _person(lp: LowPoly, base: Vector3, body: Color, s: float = 1.0, hat
 	lp.sphere(base + Vector3(0, 0.23 * s, 0), Vector3.ONE * 0.075 * s, SKIN, 6, 3)
 	if hat.a > 0.0:
 		lp.cylinder(base + Vector3(0, 0.28 * s, 0), base + Vector3(0, 0.33 * s, 0), 0.07 * s, 0.06 * s, hat, 6)
+
+
+static func _accent_ring(ctx: Dictionary, shape: Dictionary) -> void:
+	var b := Diorama.dome_basis(shape)
+	var c: Vector3 = ctx["c"]
+	var n := 16
+	for i in n:
+		var a1 := TAU * i / n
+		var a2 := TAU * (i + 1) / n
+		(ctx["g"] as LowPoly).cylinder(c + b * Vector3(cos(a1), 0.035, sin(a1)), c + b * Vector3(cos(a2), 0.035, sin(a2)), 0.06, 0.06, ctx["a"], 3)
 
 
 ## Nodo animado con su propia malla (pivote en `pivot`).

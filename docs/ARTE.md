@@ -1,0 +1,130 @@
+# Dirección de arte — Abyssal Tycoon
+
+Este documento manda sobre todo lo visual. Antes de tocar algo visual, leerlo. Objetivo: que cada captura parezca
+de un juego premium de la App Store, no de un prototipo. Referencia de sensación: Compute Tycoon (dioramas
+limpios en miniatura), Pocket City, Mini Motorways, Townscaper: maquetas pequeñas, ordenadas, vivas y "tocables".
+
+## 1. Los 5 pilares
+1. **Diorama en miniatura.** Todo parece una maqueta de juguete vista desde arriba: escala pequeña, bordes
+   definidos, desenfoque suave arriba y abajo de la pantalla (tilt-shift).
+2. **Los corales y los peces son las joyas.** Lo más saturado y luminoso de la pantalla. Todo lo demás
+   (roca, metal, arena, equipos) es neutro y apagado, para que ellos brillen.
+3. **Siempre hay vida.** En cualquier momento algo se mueve: peces, burbujas, visitantes, buzos, un submarino,
+   una tortuga que pasa. Nunca una pantalla quieta.
+4. **Cada sala tiene identidad.** Se reconoce cada departamento por su silueta y su color sin leer nada.
+5. **Todo responde.** Cada toque y cada compra tienen respuesta visual (rebote, partículas, número flotante).
+
+## 2. Paleta
+- **Agua/fondo:** degradado vertical de azul profundo `#06202E` (bordes y lejos) a turquesa apagado `#2D6E73`
+  (centro). Nunca verde turbio.
+- **Arena:** beige frío y apagado `#B9B29A` en el centro, oscureciéndose a `#4A5A5E` en los bordes.
+- **Roca:** gris pizarra cálido `#6B6560` con musgo `#5E7A55`.
+- **Metal y estructuras:** gris azulado `#8A99A6`; detalles en latón `#C9A253`.
+- **Cristal:** casi invisible, con borde (fresnel) turquesa claro `#9FF3EA`.
+- **Corales y peces:** colores puros y saturados (rosa `#FF6FA8`, violeta `#B07CFF`, verde menta `#4FE3B0`,
+  naranja `#FF9A3C`, rojo fuego `#FF4A3D`, cian luminiscente `#3FF0FF`).
+- **Recursos (solo como acento):** Luz `#FFD23F`, Agua `#3FA9FF`, Electricidad `#FF8A2A`.
+- **UI:** fondo `#0B1E2D`, tarjetas `#12304A`, acento `#3FE0C5`, dinero `#FFC857`, aviso `#FF7A6B`.
+
+## 3. Luz y cámara
+- Luz principal cálida suave desde arriba-izquierda; luz de relleno fría; **rim light** turquesa que recorta las
+  siluetas contra el fondo.
+- **Oclusión falsa:** cada objeto oscurece su base (color por vértice más oscuro abajo) y proyecta una "sombra
+  de contacto" suave (decal circular oscuro) en la arena. Imprescindible para que nada parezca flotar.
+- **Degradado por objeto:** en el low-poly premium cada pieza es más clara arriba y más oscura abajo
+  (vértices). Aplicar a todo: roca, equipos, corales, cúpulas, peces.
+- **Tilt-shift:** desenfoque suave en la franja superior e inferior de la pantalla (shader de pantalla barato;
+  desactivable en calidad baja).
+- **Gradación de color final:** ligero contraste y saturación en tonos medios; viñeta suave.
+- Cámara isométrica actual; al abrir una sala, la cámara viaja hasta ella (0,8 s, con easing).
+
+## 4. Formas y escala
+- Low-poly facetado pero con **bordes biselados** (chaflán pequeño) en roca, equipos y estructuras: da
+  aspecto de juguete y atrapa la luz.
+- Proporciones "chibi": buzos y visitantes cabezones; peces algo más grandes que reales.
+- Nada de cajas lisas: cada objeto tiene al menos 2-3 piezas (base, cuerpo, detalle).
+
+## 5. Identidad de cada sala (interior y silueta)
+| # | Sala | Identidad visual |
+|---|---|---|
+| 1 | Cúpula de entrada | Arco de bienvenida, taquilla, bancos, cartel luminoso |
+| 2 | Arrecife somero | Arena clara, conchas, estrellas de mar, luz más cálida |
+| 3 | Túnel de cristal | Túnel largo transitable con visitantes paseando por dentro |
+| 4 | Laboratorio de biología | Mesas con microscopios, tanques pequeños, pizarras, bata blanca |
+| 5 | Planta depuradora | Tuberías grandes, tanques burbujeantes, válvulas giratorias |
+| 6 | Criadero de corales | Bandejas con esquejes en hileras, luces violetas de cultivo |
+| 7 | Sala de medusas | Columnas-tanque altas con medusas luminosas que suben y bajan; luz tenue azul-violeta |
+| 8 | Central mareomotriz | Turbinas grandes girando, cables, rayos eléctricos sutiles |
+| 9 | Cueva de pulpos | Roca en forma de cueva, pulpo que asoma y cambia de color |
+| 10 | Restaurante submarino | Mesas con manteles, chef, ventanales, luces cálidas colgantes |
+| 11 | Tienda de recuerdos | Estanterías con peluches, globos con forma de pez, cartel |
+| 12 | Fosa abisal | Casi a oscuras; corales y peces bioluminiscentes; rapé de anglerfish |
+| 13 | Centro de buceo | Muelle, trajes colgados, botellas, buzos entrando y saliendo |
+| 14 | Hotel submarino | Habitaciones con cama y ventana redonda, recepción, botones |
+| 15 | Santuario de ballenas | Cúpula enorme; una ballena pasa lenta por fuera cada cierto tiempo |
+
+Cada sala: forma de cúpula/planta propia (redonda, alargada, doble, hexagonal…) y un color de acento propio.
+
+## 6. Vida y ambiente
+- **Visitantes:** personitas que entran por la cúpula de entrada y recorren túneles y salas según los grupos
+  activos (escolares con gorras amarillas, cruceristas con sombrero, buceadores con traje…).
+- **Submarino de suministros** que atraca en el muelle cuando llega una compra.
+- **Fauna exterior ocasional:** tortuga, manta raya, tiburón ballena lejano, banco grande de sardinas.
+- **Fondo:** bosques de kelp en los bordes, rocas, un barco hundido lejano, partículas de plancton, rayos de sol.
+- Las algas y los corales se mecen con la corriente.
+
+## 7. Respuesta (juice)
+- Comprar/colocar: el objeto cae y rebota (escala 0 → 1,15 → 1), anillo de burbujas y destello.
+- Ganar dinero: "+$180" flotante dorado que sube desde el grupo/sala y se desvanece; la cifra del HUD rebota.
+- Subir estrella: destello de estrellitas y el coral late una vez.
+- Abrir sala: cámara viaja, la cúpula se "construye" de abajo arriba, confeti de burbujas, sonido.
+- Botones: se hunden al pulsar; los paneles entran deslizando con easing (0,25 s).
+- Mantenimiento hecho: chispa verde sobre el objeto.
+
+## 8. UI
+- Tarjetas con degradado vertical sutil, esquinas 24 px, sombra suave; separaciones generosas.
+- Iconos con el mismo trazo y estilo (redondeados, dos tonos).
+- Cada pestaña con una cabecera ilustrada pequeña.
+- Retratos de empleados: cara de buzo low-poly renderizada (como las miniaturas).
+- Tipografía: Fredoka (títulos y números), Nunito (texto). Números siempre con formato español.
+
+## 9. Rendimiento
+- Objetivo: 60 fps en móvil de gama media. Tres niveles de calidad (bajo/medio/alto) que ajustan tilt-shift,
+  partículas, sombras, cantidad de peces y visitantes. Por defecto: medio.
+- MultiMesh para todo lo repetido; agrupar por sala para conservar el descarte fuera de cámara.
+
+## 10. Criterio de aceptación
+Una captura de la vista general debe cumplir: se distingue cada sala sin leer; los corales son lo más vistoso;
+hay al menos 5 cosas en movimiento; nada flota sin sombra de contacto; el fondo se funde en azul profundo sin
+bordes visibles; el HUD no tapa más del 25 % de la pantalla; se ve un único edificio coherente, con las salas
+dormidas visibles.
+
+## 10b. La Estación Abisal
+Manda sobre la colocación de salas (decisión de Jordi).
+
+Nada de cúpulas sueltas sobre la arena. Hay un único edificio predeterminado, excavado en un gran macizo de roca
+submarino que ocupa el centro del mapa. Tiene 4-5 terrazas que bajan hacia la cámara hasta una fosa oscura, y una
+torre-ascensor de cristal y metal en el centro que sube hacia la superficie, con rayos de luz y un ascensor que sube
+y baja. Cuanto más abajo, más azul y oscuro.
+
+Reparto orientativo (se ajusta para que quede bonito en vertical):
+
+| Lugar | Salas |
+|---|---|
+| Cima, junto a la torre | 1, 2 y 3 |
+| Terraza 2 | 4, 5 y 6 |
+| Terraza 3 | 7, 8 y 9 (la 9 excavada en la pared) |
+| Terraza 4 | 10 (con ventanal al vacío) y 11 |
+| Fondo de la fosa | 12 |
+| Pared exterior | 13 (muelle con submarino), 14 (torre adosada) y 15 (gran cúpula en un saliente hacia mar abierto) |
+
+Estados de cada sala:
+- **Dormida:** hueco ya excavado, compuertas cerradas, cristal opaco con algas, sin luz.
+- **Siguiente:** plano holográfico turquesa, andamios, una grúa pequeña y barra de progreso.
+- **Abriendo (2-3 s):** caen los andamios, la cúpula se forma de abajo arriba, las luces se encienden en cadena
+  por los pasillos desde la sala anterior, y hay burbujas y destello.
+- **Abierta:** con la identidad del §5 (V2).
+
+Pasillos excavados con franjas de ventanas, y tuberías y cables por la pared: se encienden tramo a tramo. Las
+plataformas de equipos pasan a ser **bahías técnicas** en la roca junto a su sala (balcón con barandilla), no losas
+sobre la arena. Con todo abierto: faro en la torre, todas las ventanas encendidas y submarinos yendo y viniendo.

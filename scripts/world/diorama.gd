@@ -109,33 +109,53 @@ static func _anemone(lp: LowPoly, rng: RandomNumberGenerator, base: Vector3) -> 
 		lp.cylinder(from, from + dir * rng.randf_range(0.18, 0.26), 0.025, 0.0, Color(col.r, col.g, col.b, 1.0), 4)
 
 
-## Cúpula de cristal (solo el cristal; los nervios van en frame()).
-static func dome_glass(lp: LowPoly, center: Vector3) -> void:
+## Forma de la cúpula de cada sala (ARTE.md §5; ver room_themes.gd). Claves opcionales:
+##   r, h: radio y altura relativos · seg: lados (6 = hexagonal) · stretch: escala X/Z (planta
+##   alargada) · yaw: giro en grados · ribs: meridianos · rib_w: grosor · ring: color del anillo
+##   de la base (acento de la sala) · top: {"r", "h"} segunda cúpula encima (cúpula doble).
+static func dome_basis(shape: Dictionary) -> Basis:
+	var st: Vector2 = shape.get("stretch", Vector2.ONE)
+	var r := float(shape.get("r", 1.0))
+	return Basis(Vector3.UP, deg_to_rad(float(shape.get("yaw", 0.0)))) * Basis.from_scale(
+		Vector3(DOME_RADIUS * r * st.x, DOME_HEIGHT * float(shape.get("h", 1.0)), DOME_RADIUS * r * st.y))
+
+
+## Cúpula de cristal (solo el cristal; los nervios van en dome_frame()).
+static func dome_glass(lp: LowPoly, center: Vector3, shape: Dictionary = {}) -> void:
 	var m := SphereMesh.new()
 	m.radius = 1.0
 	m.height = 2.0
 	m.is_hemisphere = true
-	m.radial_segments = 20
-	m.rings = 6
-	lp.add_mesh(m, Transform3D(Basis.from_scale(Vector3(DOME_RADIUS, DOME_HEIGHT, DOME_RADIUS)), center), Color.WHITE)
+	m.radial_segments = int(shape.get("seg", 20))
+	m.rings = int(shape.get("rings", 6))
+	lp.add_mesh(m, Transform3D(dome_basis(shape), center), Color.WHITE)
+	if shape.has("top"):
+		var t: Dictionary = shape["top"]
+		var b := dome_basis(shape)
+		var top_center := center + Vector3(0, b.y.length() * 0.92, 0)
+		lp.add_mesh(m, Transform3D(Basis.from_scale(Vector3(DOME_RADIUS * float(t["r"]), DOME_HEIGHT * float(t["h"]), DOME_RADIUS * float(t["r"]))), top_center), Color.WHITE)
 
 
-## Nervios de la cúpula: anillo en la base y 6 meridianos.
-static func dome_frame(lp: LowPoly, center: Vector3) -> void:
+## Nervios de la cúpula: anillo en la base (del color de acento de la sala) y meridianos.
+static func dome_frame(lp: LowPoly, center: Vector3, shape: Dictionary = {}) -> void:
 	var start := lp.mark()
-	var ring := 20
+	var b := dome_basis(shape)
+	var ring_col: Color = shape.get("ring", METAL.darkened(0.2))
+	var seg := int(shape.get("seg", 20))
+	var ring := 20 if seg > 8 else seg
 	for i in ring:
 		var a1 := TAU * i / ring
 		var a2 := TAU * (i + 1) / ring
-		lp.box(center + (Vector3(cos(a1), 0, sin(a1)) + Vector3(cos(a2), 0, sin(a2))) * 0.5 * DOME_RADIUS + Vector3(0, 0.06, 0),
-			Vector3(0.07, 0.07, DOME_RADIUS * TAU / ring + 0.02), METAL.darkened(0.2), Basis(Vector3.UP, -(a1 + a2) * 0.5))
-	for m in 6:
-		var a := TAU * m / 6.0 + PI / 6.0
-		var prev := center + Vector3(cos(a) * DOME_RADIUS, 0, sin(a) * DOME_RADIUS)
+		lp.cylinder(center + b * Vector3(cos(a1), 0.02, sin(a1)), center + b * Vector3(cos(a2), 0.02, sin(a2)), 0.05, 0.05, ring_col, 3)
+	var ribs := int(shape.get("ribs", 6))
+	var w := float(shape.get("rib_w", 0.022))
+	for m in ribs:
+		var a := TAU * m / ribs + (PI / 6.0 if seg > 8 else 0.0)
+		var prev := center + b * Vector3(cos(a), 0, sin(a))
 		for k in range(1, 7):
 			var phi := PI / 2.0 * k / 6.0
-			var p := center + Vector3(cos(a) * cos(phi) * DOME_RADIUS, sin(phi) * DOME_HEIGHT, sin(a) * cos(phi) * DOME_RADIUS)
-			lp.cylinder(prev, p, 0.022, 0.022, METAL.lightened(0.2), 4)
+			var p := center + b * Vector3(cos(a) * cos(phi), sin(phi), sin(a) * cos(phi))
+			lp.cylinder(prev, p, w, w, METAL.lightened(0.2), 3)
 			prev = p
 	lp.shade_vertical(start, 0.6, 1.08)
 

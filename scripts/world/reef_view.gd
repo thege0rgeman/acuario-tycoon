@@ -14,6 +14,8 @@ const GLASS_SHADER = preload("res://assets/shaders/glass.gdshader")
 const Diorama = preload("res://scripts/world/diorama.gd")
 const Palette = preload("res://scripts/world/palette.gd")
 const ContactShadow = preload("res://scripts/world/contact_shadow.gd")
+const RoomThemes = preload("res://scripts/world/room_themes.gd")
+const PROP_SHADER = preload("res://assets/shaders/prop_anim.gdshader")
 
 const FOOTPRINT := 0.85        # parte del ancho de la ranura que ocupa el coral
 const GROW_SPEED := 6.0        # rapidez con la que el coral alcanza su tamaño
@@ -24,13 +26,15 @@ var grid: Node3D  # SandGrid
 ## [reef][slot] -> {} (vacía) o {coral, tier, index, scale, target, yaw, phase}
 var _slots: Array = []
 var _layout := ""                  # firma de qué coral hay en cada ranura
-var _coral_mm: Dictionary = {}     # tier -> MultiMeshInstance3D
+var _coral_mm: Dictionary = {}     # sala*10 + tier -> MultiMeshInstance3D (agrupadas por sala: descarte fuera de cámara)
+var _built := false
 var _markers: MultiMeshInstance3D  # ranuras libres
 var _growing := false
 var _coral_material: ShaderMaterial
 var _marker_material: StandardMaterial3D
 const STAR_GROWTH := 0.06
 var _marker_glow: StandardMaterial3D
+var _glow_material: ShaderMaterial  # atrezo que brilla (letreros, luces, bioluminiscencia)
 var _highlight := false
 var _annex_glow: MeshInstance3D  # plataformas de equipos resaltadas al colocar equipos
 var _rng := RandomNumberGenerator.new()
@@ -48,6 +52,9 @@ func setup(sand_grid: Node3D) -> void:
 	_marker_glow.emission_enabled = true
 	_marker_glow.emission = Color("#3fe0c5")
 	_marker_glow.emission_energy_multiplier = 1.2
+	_glow_material = ShaderMaterial.new()
+	_glow_material.shader = PROP_SHADER
+	_glow_material.set_shader_parameter("emission", 2.5)
 	rebuild()
 	Events.coral_placed.connect(func(_r: int, _s: int) -> void: refresh())
 	Events.coral_built.connect(_on_coral_built)
@@ -64,21 +71,8 @@ func rebuild() -> void:
 	_coral_mm.clear()
 	_slots.clear()
 	_layout = ""
-	for tier in range(1, 7):
-		var mmi := MultiMeshInstance3D.new()
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_custom_data = true
-		mmi.multimesh = mm
-		var mat := ShaderMaterial.new()
-		mat.shader = CORAL_MM_SHADER
-		var st: Array = CoralModels.style(tier)
-		mat.set_shader_parameter("glow", st[0])
-		mat.set_shader_parameter("pulse", st[1])
-		mat.set_shader_parameter("sway", st[2])
-		mmi.material_override = mat
-		add_child(mmi)
-		_coral_mm[tier] = mmi
+	_coral_shadows = null
+	_built = true
 	_markers = MultiMeshInstance3D.new()
 	var mm2 := MultiMesh.new()
 	mm2.transform_format = MultiMesh.TRANSFORM_3D
@@ -117,7 +111,7 @@ func _room_center(cell: Vector2i) -> Vector3:
 func _build_ghost(room_number: int) -> void:
 	var room := GameState.room_data(room_number)
 	var center := _room_center(Vector2i(int(room["reef_cell"][0]), int(room["reef_cell"][1])))
-	add_child(_dome(center, true))
+	add_child(_dome(center, true, RoomThemes.dome_shape(room_number)))  # silueta de la sala que viene
 	var outline := MeshInstance3D.new()
 	var disc := CylinderMesh.new()
 	disc.top_radius = DOME_RADIUS
@@ -142,7 +136,7 @@ func set_highlight(enabled: bool) -> void:
 
 
 func refresh() -> void:
-	if _coral_mm.is_empty():
+	if not _built:
 		return
 	_sync_layout()
 	var empty: Array[Transform3D] = []
@@ -167,7 +161,7 @@ func refresh() -> void:
 			d["target"] = Vector3(w, h, w) * star_grow
 			if not (d["scale"] as Vector3).is_equal_approx(d["target"]):
 				_growing = true
-			var mm: MultiMesh = (_coral_mm[tier] as MultiMeshInstance3D).multimesh
+			var mm: MultiMesh = (_coral_mm[int(d["key"])] as MultiMeshInstance3D).multimesh
 			mm.set_instance_custom_data(int(d["index"]), Color(_bleach(float(slot["health"])), 1.0 if progress < 1.0 else 0.0, float(d["phase"]), 0.0))
 	var mm2: MultiMesh = _markers.multimesh
 	if mm2.instance_count != empty.size():
@@ -203,7 +197,8 @@ func _sync_layout() -> void:
 			var id := str(slot["coral"])
 			var tier := int(DataLoader.corals()[id]["tier"])
 			var prev: Dictionary = old[r][s] if r < old.size() and s < (old[r] as Array).size() else {}
-			var d := {"coral": id, "tier": tier, "index": int(counts.get(tier, 0)),
+			var gkey := r * 10 + tier
+			var d := {"coral": id, "tier": tier, "key": gkey, "index": int(counts.get(gkey, 0)),
 				"scale": Vector3.ONE * 0.05, "target": Vector3.ONE * 0.05,
 				# Los abanicos miran a la cámara; el resto, orientación al azar.
 				"yaw": deg_to_rad(45.0 + _rng.randf_range(-20, 20)) if tier == 4 else _rng.randf() * TAU,
@@ -211,18 +206,42 @@ func _sync_layout() -> void:
 			if not prev.is_empty() and prev["coral"] == id:
 				for k: String in ["scale", "target", "yaw", "phase"]:
 					d[k] = prev[k]
-			counts[tier] = int(d["index"]) + 1
+			counts[gkey] = int(d["index"]) + 1
+			_coral_group(gkey, tier)
 			row.append(d)
 		_slots.append(row)
-	for tier: int in _coral_mm:
-		var mm: MultiMesh = (_coral_mm[tier] as MultiMeshInstance3D).multimesh
-		var n := int(counts.get(tier, 0))
+	for gkey: int in _coral_mm:
+		var tier := gkey % 10
+		var mm: MultiMesh = (_coral_mm[gkey] as MultiMeshInstance3D).multimesh
+		var n := int(counts.get(gkey, 0))
 		if n > 0 and mm.mesh == null:
 			var id := _coral_of_tier(tier)
 			mm.mesh = CoralModels.mesh_for(tier, Palette.coral(tier, Color.from_string(str(DataLoader.corals()[id]["color"]), Color.WHITE)))
 		mm.instance_count = n
 	_update_coral_shadows()
 	_write_transforms(true)
+
+
+## MultiMesh de los corales de un tier en una sala (se crea la primera vez que hace falta).
+func _coral_group(key: int, tier: int) -> void:
+	if _coral_mm.has(key):
+		return
+	var mmi := MultiMeshInstance3D.new()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mmi.multimesh = mm
+	var mat := ShaderMaterial.new()
+	mat.shader = CORAL_MM_SHADER
+	var st: Array = CoralModels.style(tier)
+	mat.set_shader_parameter("glow", st[0])
+	mat.set_shader_parameter("pulse", st[1])
+	mat.set_shader_parameter("sway", st[2])
+	mmi.material_override = mat
+	# Sin sombra del sol: ya tienen sombra de contacto (y ahorra la mitad de sus triángulos)
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
+	_coral_mm[key] = mmi
 
 
 ## Sombra de contacto bajo cada coral, sobre la roca (ARTE.md §3).
@@ -261,7 +280,7 @@ func _write_transforms(all: bool) -> void:
 			if d.is_empty():
 				continue
 			if all or not (d["scale"] as Vector3).is_equal_approx(d["target"]):
-				var mm: MultiMesh = (_coral_mm[int(d["tier"])] as MultiMeshInstance3D).multimesh
+				var mm: MultiMesh = (_coral_mm[int(d["key"])] as MultiMeshInstance3D).multimesh
 				mm.set_instance_transform(int(d["index"]), _slot_transform(r, s, d))
 
 
@@ -287,7 +306,7 @@ func _process(delta: float) -> void:
 			else:
 				still = true
 			d["scale"] = sc
-			var mm: MultiMesh = (_coral_mm[int(d["tier"])] as MultiMeshInstance3D).multimesh
+			var mm: MultiMesh = (_coral_mm[int(d["key"])] as MultiMeshInstance3D).multimesh
 			mm.set_instance_transform(int(d["index"]), _slot_transform(r, s, d))
 	_growing = still
 
@@ -323,7 +342,7 @@ func pick_slot(camera: Camera3D, screen_pos: Vector2) -> Vector2i:
 			var d: Dictionary = _slots[r][s]
 			if d.is_empty():
 				continue
-			var mm: MultiMesh = (_coral_mm[int(d["tier"])] as MultiMeshInstance3D).multimesh
+			var mm: MultiMesh = (_coral_mm[int(d["key"])] as MultiMeshInstance3D).multimesh
 			if mm.mesh != null and (_slot_transform(r, s, d) * mm.mesh.get_aabb()).intersects_ray(origin, dir) != null:
 				return Vector2i(r, s)
 	for r in GameState.reefs.size():
@@ -342,59 +361,84 @@ func pick_slot(camera: Camera3D, screen_pos: Vector2) -> Vector2i:
 
 ## Piezas fijas de todas las salas abiertas, juntas en pocas mallas (diorama.gd):
 ## rocas, algas y anémonas, cúpulas, túneles entre salas y anexos de equipos.
+## Piezas fijas, en mallas separadas por sala (descarte fuera de cámara): roca, algas, cúpula con
+## la forma y el acento de la sala, anexo de equipos, túneles y el atrezo de su identidad
+## (room_themes.gd, ARTE.md §5).
 func _build_static() -> void:
-	var rocks := LowPoly.new()
-	var decor := LowPoly.new()
-	var glass := LowPoly.new()
-	var frame := LowPoly.new()
-	var annex := LowPoly.new()
 	var glow := LowPoly.new()
 	var shadow_v := PackedVector3Array()
 	var shadow_c := PackedColorArray()
 	var centers: Array[Vector3] = []
+	var frames: Array = []
+	var glasses: Array = []
+	var frame_mat := LowPoly.vertex_color_material(0.4)
+	var solid_mat := LowPoly.vertex_color_material()
 	for r in GameState.reefs.size():
+		var room := r + 1
 		var cell: Vector2i = GameState.reefs[r]["cell"]
 		var center := _room_center(cell)
 		centers.append(center)
 		var top := reef_top(r)
+		var shape := RoomThemes.dome_shape(room)
+		var rocks := LowPoly.new()
+		var decor := LowPoly.new()
+		var glass := LowPoly.new()
+		var frame := LowPoly.new()
+		var props := LowPoly.new()
+		var lights := LowPoly.new()
+		var holder := Node3D.new()
+		holder.name = "Sala%d" % room
+		add_child(holder)
 		Diorama.rock(rocks, center, top, r)
 		ContactShadow.append(shadow_v, shadow_c, Vector3(center.x, ContactShadow.HEIGHT, center.z), Diorama.ROCK_RADIUS * 1.55, 0.6)
+		if RoomThemes.theme(room).get("dark", false):
+			# Fosa abisal: la arena de alrededor se hunde en la oscuridad
+			ContactShadow.append(shadow_v, shadow_c, Vector3(center.x, ContactShadow.HEIGHT + 0.01, center.z), 4.6, 0.8)
 		Diorama.decor(decor, center, top, r)
-		Diorama.dome_glass(glass, center)
-		Diorama.dome_frame(frame, center)
+		Diorama.dome_glass(glass, center, shape)
+		Diorama.dome_frame(frame, center, shape)
+		RoomThemes.build(room, center, top, props, lights, holder)
 		var cells: Array = []
-		for c in GameState.annex_cells(r + 1).slice(0, GameState.room_platforms(r + 1)):
+		for c in GameState.annex_cells(room).slice(0, GameState.room_platforms(room)):
 			cells.append(grid.cell_to_world(c))
-		Diorama.annex(annex, cells, center, grid.cell_size)
+		Diorama.annex(props, cells, center, grid.cell_size)  # anexo y atrezo, en una sola malla
 		Diorama.annex_glow(glow, cells, grid.cell_size)
-	# Túnel de cada sala a la sala anterior más cercana
+		_add_static(rocks.commit(false), solid_mat, true, holder)
+		var decor_mi := _add_static(decor.commit(false), _coral_material, false, holder)
+		decor_mi.set_instance_shader_parameter("sway", 1.4)
+		_add_static(props.commit(false), solid_mat, false, holder)
+		_add_static(lights.commit(false), _glow_material, false, holder)
+		frames.append([frame, holder])
+		var glass_mat := ShaderMaterial.new()
+		glass_mat.shader = GLASS_SHADER
+		glass_mat.set_shader_parameter("tint", RoomThemes.glass_tint(room))
+		if RoomThemes.theme(room).has("glass"):
+			glass_mat.set_shader_parameter("base_alpha", 0.22)
+		glasses.append([glass, glass_mat, holder])
+	# Túnel de cada sala a la sala anterior más cercana (va con la sala nueva)
 	for n in range(1, centers.size()):
 		var best := -1
 		for m in n:
 			if best < 0 or centers[m].distance_to(centers[n]) < centers[best].distance_to(centers[n]):
 				best = m
 		if best >= 0 and centers[best].distance_to(centers[n]) <= grid.cell_size * 4.5:
-			Diorama.tunnel(glass, frame, centers[best], centers[n])
-	_add_static(rocks.commit(false), LowPoly.vertex_color_material(), true)
-	var decor_mi := _add_static(decor.commit(false), _coral_material, false)
-	decor_mi.set_instance_shader_parameter("sway", 1.4)
-	var glass_mat := ShaderMaterial.new()
-	glass_mat.shader = GLASS_SHADER
-	_add_static(glass.commit(false), glass_mat, false)
-	_add_static(frame.commit(false), LowPoly.vertex_color_material(0.4), false)
-	_add_static(annex.commit(false), LowPoly.vertex_color_material(), false)
+			Diorama.tunnel(glasses[n][0], frames[n][0], centers[best], centers[n])
+	for f: Array in frames:
+		_add_static((f[0] as LowPoly).commit(false), frame_mat, false, f[1])
+	for g: Array in glasses:
+		_add_static((g[0] as LowPoly).commit(false), g[1], false, g[2])
 	_annex_glow = _add_static(glow.commit(false), _marker_glow, false)
 	_annex_glow.visible = false
 	add_child(ContactShadow.build(shadow_v, shadow_c))
 
 
-func _add_static(mesh: ArrayMesh, mat: Material, shadows: bool) -> MeshInstance3D:
+func _add_static(mesh: ArrayMesh, mat: Material, shadows: bool, parent: Node3D = null) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = mat
 	if not shadows:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
+	(parent if parent != null else self).add_child(mi)
 	return mi
 
 
@@ -405,9 +449,9 @@ func set_annex_highlight(enabled: bool) -> void:
 
 
 ## Cúpula fantasma de la siguiente sala.
-func _dome(center: Vector3, ghost: bool) -> Node3D:
+func _dome(center: Vector3, ghost: bool, shape: Dictionary = {}) -> Node3D:
 	var lp := LowPoly.new()
-	Diorama.dome_glass(lp, center)
+	Diorama.dome_glass(lp, center, shape)
 	var glass := MeshInstance3D.new()
 	glass.mesh = lp.commit(false)
 	var mat := ShaderMaterial.new()

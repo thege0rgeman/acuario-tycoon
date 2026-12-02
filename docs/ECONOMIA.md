@@ -450,7 +450,7 @@ La 2.ª partida de A3 llegó a la sala 15 el día 11,3; el objetivo es **~28 dí
 | Ventajas de prestigio de offline | — | los +15 min por nodo se suman tanto al límite gratuito como al de pago |
 | Objetivo del jugador que paga | — | terminar la 1.ª partida un **25-35 % antes** que el gratuito |
 
-Simulaciones (las lanza Jordi con `tools\simular.bat`, una detrás de otra, con punto de guardado; resumen con `toolsesultados.bat`):
+Simulaciones (las lanza Jordi con `tools\simular.bat`, una detrás de otra, con punto de guardado; resumen con `tools\resultados.bat`):
 1. Recalibración del calendario A con el jugador gratuito (precios de referencia de niveles: rooms_A4) → `tests/proposals/rooms_A5.json`.
 2. Validación de rooms_A5 con 2.ª expedición (jugador gratuito).
 3. Validación de rooms_A5 con jugador que paga, solo la 1.ª partida.

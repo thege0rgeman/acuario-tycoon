@@ -89,6 +89,7 @@ y compras opcionales (packs de dinero/PC, Pack de apoyo de pago único). Todo el
 Implementar la monetización detrás de una interfaz (`Monetization`) con versión simulada para desarrollo.
 
 ### Estilo visual
+- **`docs/ARTE.md` manda sobre todo lo visual** (paleta, luz, formas, salas, juice). Leerlo antes de tocar algo visual; si algo de esta sección lo contradice, gana ARTE.md.
 - Mundo: cúpulas de cristal sobre arena, cáusticas de luz en el suelo, burbujas, niebla azul de profundidad, peces animados.
 - UI: modo oscuro azul profundo (fondo ~#0B1E2D, tarjetas ~#12304A), acento turquesa (#3FE0C5) para botones primarios,
   coral (#FF7A6B) para avisos/negativos, oro (#FFC857) para dinero, azul claro para Ciencia.

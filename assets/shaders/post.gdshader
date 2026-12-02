@@ -14,8 +14,8 @@ uniform float contrast = 1.08;
 uniform float mid_saturation = 0.16;
 uniform vec3 water_deep : source_color = vec3(0.0235, 0.1255, 0.1804);
 uniform vec3 water_center : source_color = vec3(0.176, 0.431, 0.451);
-uniform float center_tint = 0.05;
-uniform float vignette = 0.85;
+uniform float center_tint = 0.03;
+uniform float vignette = 0.92;
 
 vec3 blurred(vec2 uv, float lod, vec2 pixel) {
 	vec2 px = pixel * exp2(lod) * 0.75;
@@ -42,10 +42,11 @@ void fragment() {
 	float mids = 1.0 - abs(lum - 0.5) * 2.0;
 	col = mix(vec3(lum), col, 1.0 + mid_saturation * mids);
 	// Agua: turquesa suave hacia el centro y azul profundo en los bordes
-	vec2 d = (UV - vec2(0.5)) * vec2(1.0, 1.2);
+	// Distancia al centro en una pantalla vertical: los lados (cerca) cuentan tanto como arriba/abajo.
+	vec2 d = (UV - vec2(0.5)) * vec2(2.0, 1.9);
 	float r = length(d);
-	col = mix(col, water_center, center_tint * (1.0 - smoothstep(0.1, 0.5, r)));
-	float v = smoothstep(0.3, 0.82, r) * vignette;
+	col = mix(col, water_center, center_tint * (1.0 - smoothstep(0.2, 0.9, r)));
+	float v = smoothstep(0.45, 1.25, r) * vignette;
 	col = mix(col, water_deep, v);
 	COLOR = vec4(clamp(col, 0.0, 1.0), 1.0);
 }

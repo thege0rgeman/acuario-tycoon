@@ -33,10 +33,16 @@ void vertex() {
 
 void fragment() {
 	// En una MultiMesh, COLOR ya lleva el color de la instancia (variación de tono).
-	vec3 base = pow(COLOR.rgb, vec3(2.2));
+	// Los peces son joyas (ARTE.md §1): ningún color se queda oscuro y la saturación sube.
+	vec3 c = COLOR.rgb;
+	float peak = max(c.r, max(c.g, c.b));
+	c *= max(1.0, 0.72 / max(peak, 0.05));
+	float l = dot(c, vec3(0.299, 0.587, 0.114));
+	c = clamp(mix(vec3(l), c, 1.35), 0.0, 1.0);
+	vec3 base = pow(c, vec3(2.2));
 	ALBEDO = base;
 	ROUGHNESS = 0.6;
 	RIM = 0.5;  // rim light turquesa (ARTE.md §3)
 	RIM_TINT = 0.25;
-	EMISSION = base * glow * COLOR.a;
+	EMISSION = base * (0.18 + glow * COLOR.a);  // un poco de luz propia: se leen bajo el agua
 }

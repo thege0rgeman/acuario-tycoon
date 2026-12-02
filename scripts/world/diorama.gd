@@ -128,14 +128,14 @@ static func dome_frame(lp: LowPoly, center: Vector3) -> void:
 		var a1 := TAU * i / ring
 		var a2 := TAU * (i + 1) / ring
 		lp.box(center + (Vector3(cos(a1), 0, sin(a1)) + Vector3(cos(a2), 0, sin(a2))) * 0.5 * DOME_RADIUS + Vector3(0, 0.06, 0),
-			Vector3(0.12, 0.12, DOME_RADIUS * TAU / ring + 0.02), METAL.darkened(0.2), Basis(Vector3.UP, -(a1 + a2) * 0.5))
+			Vector3(0.07, 0.07, DOME_RADIUS * TAU / ring + 0.02), METAL.darkened(0.2), Basis(Vector3.UP, -(a1 + a2) * 0.5))
 	for m in 6:
 		var a := TAU * m / 6.0 + PI / 6.0
 		var prev := center + Vector3(cos(a) * DOME_RADIUS, 0, sin(a) * DOME_RADIUS)
 		for k in range(1, 7):
 			var phi := PI / 2.0 * k / 6.0
 			var p := center + Vector3(cos(a) * cos(phi) * DOME_RADIUS, sin(phi) * DOME_HEIGHT, sin(a) * cos(phi) * DOME_RADIUS)
-			lp.cylinder(prev, p, 0.045, 0.045, METAL.lightened(0.2), 4)
+			lp.cylinder(prev, p, 0.022, 0.022, METAL.lightened(0.2), 4)
 			prev = p
 	lp.shade_vertical(start, 0.6, 1.08)
 

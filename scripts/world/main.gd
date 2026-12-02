@@ -34,7 +34,7 @@ func _ready() -> void:
 	fish_view.setup(sand_grid)
 	var half: Vector2 = sand_grid.world_size() / 2.0
 	camera.setup(cfg.get("camera", {}), Rect2(-half, half * 2.0))
-	_center_camera_on_first_reef()
+	_center_camera_on_rooms()
 
 	camera.tapped.connect(_on_world_tapped)
 	hud.coral_selected.connect(start_placing_coral)
@@ -154,8 +154,18 @@ func _ground_cell(screen_pos: Vector2) -> Vector2i:
 	return sand_grid.world_to_cell(hit)
 
 
-func _center_camera_on_first_reef() -> void:
+## Cámara inicial centrada en el conjunto de salas abiertas; si no caben, se aleja lo justo.
+func _center_camera_on_rooms() -> void:
 	if GameState.reefs.is_empty():
 		return
-	var center: Vector3 = sand_grid.cell_to_world(GameState.reefs[0]["cell"]) + Vector3(sand_grid.cell_size / 2.0, 0, sand_grid.cell_size / 2.0)
-	camera.center_on(center)
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for reef: Dictionary in GameState.reefs:
+		var c: Vector3 = sand_grid.cell_to_world(reef["cell"]) + Vector3(sand_grid.cell_size / 2.0, 0, sand_grid.cell_size / 2.0)
+		lo = Vector2(minf(lo.x, c.x), minf(lo.y, c.z))
+		hi = Vector2(maxf(hi.x, c.x), maxf(hi.y, c.z))
+	camera.center_on(Vector3((lo.x + hi.x) / 2.0, 0.0, (lo.y + hi.y) / 2.0))
+	# Vista en diagonal: la diagonal del conjunto debe caber a lo ancho
+	var span := (hi - lo).length() + 4.0
+	var fit := span * camera.get_viewport().get_visible_rect().size.y / maxf(1.0, camera.get_viewport().get_visible_rect().size.x)
+	camera.size = clampf(maxf(camera.size, fit), camera.zoom_min, camera.zoom_max)

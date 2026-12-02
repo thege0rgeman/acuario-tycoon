@@ -352,15 +352,15 @@ func _build_static() -> void:
 				best = m
 		if best >= 0 and centers[best].distance_to(centers[n]) <= grid.cell_size * 4.5:
 			Diorama.tunnel(glass, frame, centers[best], centers[n])
-	_add_static(rocks.commit(), LowPoly.vertex_color_material(), true)
-	var decor_mi := _add_static(decor.commit(), _coral_material, false)
+	_add_static(rocks.commit(false), LowPoly.vertex_color_material(), true)
+	var decor_mi := _add_static(decor.commit(false), _coral_material, false)
 	decor_mi.set_instance_shader_parameter("sway", 1.4)
 	var glass_mat := ShaderMaterial.new()
 	glass_mat.shader = GLASS_SHADER
-	_add_static(glass.commit(), glass_mat, false)
-	_add_static(frame.commit(), LowPoly.vertex_color_material(0.4), false)
-	_add_static(annex.commit(), LowPoly.vertex_color_material(), false)
-	_annex_glow = _add_static(glow.commit(), _marker_glow, false)
+	_add_static(glass.commit(false), glass_mat, false)
+	_add_static(frame.commit(false), LowPoly.vertex_color_material(0.4), false)
+	_add_static(annex.commit(false), LowPoly.vertex_color_material(), false)
+	_annex_glow = _add_static(glow.commit(false), _marker_glow, false)
 	_annex_glow.visible = false
 
 
@@ -385,7 +385,7 @@ func _dome(center: Vector3, ghost: bool) -> Node3D:
 	var lp := LowPoly.new()
 	Diorama.dome_glass(lp, center)
 	var glass := MeshInstance3D.new()
-	glass.mesh = lp.commit()
+	glass.mesh = lp.commit(false)
 	var mat := ShaderMaterial.new()
 	mat.shader = GLASS_SHADER
 	if ghost:

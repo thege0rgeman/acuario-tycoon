@@ -109,7 +109,7 @@ func _build_sand(jitter: float, color: Color) -> MeshInstance3D:
 	mat.set_shader_parameter("play_half", maxf(size.x, size.y) / 2.0)
 	var mi := MeshInstance3D.new()
 	mi.name = "Sand"
-	mi.mesh = lp.commit()
+	mi.mesh = lp.commit(false)
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi

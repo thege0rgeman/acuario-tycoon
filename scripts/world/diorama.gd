@@ -25,6 +25,7 @@ const PAD_EDGE := Palette.BRASS
 static func rock(lp: LowPoly, center: Vector3, top: float, seed: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 500 + seed
+	var start := lp.mark()
 	var n := 18
 	var top_pts: Array[Vector3] = []
 	var inner: Array[Vector3] = []
@@ -58,6 +59,7 @@ static func rock(lp: LowPoly, center: Vector3, top: float, seed: int) -> void:
 		lp.tri_facing(top_pts[i], mid_j, top_pts[j], side_col.lightened(0.05), out)
 		lp.tri_facing(mid_i, bottom_pts[i], bottom_pts[j], side_col, out)
 		lp.tri_facing(mid_i, bottom_pts[j], mid_j, side_col, out)
+	lp.shade_vertical(start, 0.55, 1.05)  # oclusión falsa: la base de la roca, más oscura (ARTE.md §3)
 	for i in 4:
 		var a := rng.randf() * TAU
 		var d := ROCK_RADIUS * 1.2 + rng.randf_range(0.0, 0.3)
@@ -120,6 +122,7 @@ static func dome_glass(lp: LowPoly, center: Vector3) -> void:
 
 ## Nervios de la cúpula: anillo en la base y 6 meridianos.
 static func dome_frame(lp: LowPoly, center: Vector3) -> void:
+	var start := lp.mark()
 	var ring := 20
 	for i in ring:
 		var a1 := TAU * i / ring
@@ -134,6 +137,7 @@ static func dome_frame(lp: LowPoly, center: Vector3) -> void:
 			var p := center + Vector3(cos(a) * cos(phi) * DOME_RADIUS, sin(phi) * DOME_HEIGHT, sin(a) * cos(phi) * DOME_RADIUS)
 			lp.cylinder(prev, p, 0.045, 0.045, METAL.lightened(0.2), 4)
 			prev = p
+	lp.shade_vertical(start, 0.6, 1.08)
 
 
 ## Túnel de cristal entre dos cúpulas (de borde a borde). El cristal va en `glass`;

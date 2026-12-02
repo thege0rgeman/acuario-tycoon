@@ -428,3 +428,8 @@ Notas:
 - **Calibración:** como el precio de los niveles depende del de la sala siguiente, se calibra con los precios de la ronda
   anterior como referencia (`tests/proposals/rooms_A3_ref.json` = `rooms.json` + precios de `rooms_A2.json`) y se valida
   con los precios nuevos.
+
+### Resultados de la 3.ª ronda
+- **Calibración A4** (`tests/proposals/rooms_A4.json`): sala 10 el día 14,8 y sala 15 el día 49,8; espera más larga 7 días; peor semana 3 de 7 días con compra importante (días 25-31); dinero parado máx. 0,05 días de ingresos. Precios clave: sala 10 3,4 B · 13 18 B · 14 100 B · 15 160 B.
+- **Validación de A3 con 2.ª expedición**: 1.ª partida, sala 15 el día 56,6 (espera más larga 10,8 días, sala 13→14); 73 perlas. **2.ª partida: sala 15 el día 11,3** (objetivo ~28). Demasiado rápida; ajuste propuesto pendiente del visto bueno de Jordi.
+- Validación de A4 con 2.ª expedición: se lanza con `tools\simular.bat`; resumen con `tools\resultados.bat`.

@@ -13,11 +13,13 @@ const CORAL_MM_SHADER = preload("res://assets/shaders/coral_mm.gdshader")
 const GLASS_SHADER = preload("res://assets/shaders/glass.gdshader")
 const Diorama = preload("res://scripts/world/diorama.gd")
 const Palette = preload("res://scripts/world/palette.gd")
+const ContactShadow = preload("res://scripts/world/contact_shadow.gd")
 
 const FOOTPRINT := 0.85        # parte del ancho de la ranura que ocupa el coral
 const GROW_SPEED := 6.0        # rapidez con la que el coral alcanza su tamaño
 const DOME_RADIUS := Diorama.DOME_RADIUS
 
+var _coral_shadows: MultiMeshInstance3D
 var grid: Node3D  # SandGrid
 ## [reef][slot] -> {} (vacía) o {coral, tier, index, scale, target, yaw, phase}
 var _slots: Array = []
@@ -219,7 +221,25 @@ func _sync_layout() -> void:
 			var id := _coral_of_tier(tier)
 			mm.mesh = CoralModels.mesh_for(tier, Palette.coral(tier, Color.from_string(str(DataLoader.corals()[id]["color"]), Color.WHITE)))
 		mm.instance_count = n
+	_update_coral_shadows()
 	_write_transforms(true)
+
+
+## Sombra de contacto bajo cada coral, sobre la roca (ARTE.md §3).
+func _update_coral_shadows() -> void:
+	if _coral_shadows == null:
+		_coral_shadows = ContactShadow.multimesh()
+		add_child(_coral_shadows)
+	var xforms: Array[Transform3D] = []
+	for r in _slots.size():
+		for s in (_slots[r] as Array).size():
+			var d: Dictionary = _slots[r][s]
+			if not d.is_empty():
+				xforms.append(ContactShadow.at(slot_world(r, s) + Vector3(0, 0.03, 0), 0.3 + 0.04 * int(d["tier"])))
+	var mm := _coral_shadows.multimesh
+	mm.instance_count = xforms.size()
+	for i in xforms.size():
+		mm.set_instance_transform(i, xforms[i])
 
 
 func _coral_of_tier(tier: int) -> String:
@@ -329,6 +349,8 @@ func _build_static() -> void:
 	var frame := LowPoly.new()
 	var annex := LowPoly.new()
 	var glow := LowPoly.new()
+	var shadow_v := PackedVector3Array()
+	var shadow_c := PackedColorArray()
 	var centers: Array[Vector3] = []
 	for r in GameState.reefs.size():
 		var cell: Vector2i = GameState.reefs[r]["cell"]
@@ -336,6 +358,7 @@ func _build_static() -> void:
 		centers.append(center)
 		var top := reef_top(r)
 		Diorama.rock(rocks, center, top, r)
+		ContactShadow.append(shadow_v, shadow_c, Vector3(center.x, ContactShadow.HEIGHT, center.z), Diorama.ROCK_RADIUS * 1.55, 0.6)
 		Diorama.decor(decor, center, top, r)
 		Diorama.dome_glass(glass, center)
 		Diorama.dome_frame(frame, center)
@@ -362,6 +385,7 @@ func _build_static() -> void:
 	_add_static(annex.commit(false), LowPoly.vertex_color_material(), false)
 	_annex_glow = _add_static(glow.commit(false), _marker_glow, false)
 	_annex_glow.visible = false
+	add_child(ContactShadow.build(shadow_v, shadow_c))
 
 
 func _add_static(mesh: ArrayMesh, mat: Material, shadows: bool) -> MeshInstance3D:

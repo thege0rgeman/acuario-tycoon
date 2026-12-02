@@ -3,6 +3,7 @@ extends Node3D
 ## lógica cambia 4 veces por segundo (tick); aquí se interpola, se balancean al andar, miran
 ## hacia donde van y sueltan burbujas. Al descansar se tumban.
 
+const ContactShadow = preload("res://scripts/world/contact_shadow.gd")
 const DataLoader = preload("res://scripts/core/data_loader.gd")
 const LowPoly = preload("res://scripts/world/lowpoly.gd")
 const Ambience = preload("res://scripts/world/ambience.gd")
@@ -48,6 +49,13 @@ func _make_diver(e: Dictionary) -> Dictionary:
 	body.mesh = _diver_mesh(color)
 	body.material_override = _material
 	root.add_child(body)
+	# Sombra de contacto que acompaña al buzo (ARTE.md §3)
+	var shadow := MeshInstance3D.new()
+	shadow.mesh = ContactShadow.mesh()
+	shadow.material_override = ContactShadow.material()
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shadow.transform = ContactShadow.at(Vector3(0, ContactShadow.HEIGHT, 0), 0.32)
+	root.add_child(shadow)
 	var bubbles := GPUParticles3D.new()
 	bubbles.amount = 3
 	bubbles.lifetime = 2.2

@@ -5,6 +5,7 @@ extends Node3D
 ## bombillas, conos de luz y turbinas; las burbujas de todos los filtros salen de un único
 ## sistema de partículas. Las llamadas de dibujo ya no crecen con el número de equipos.
 
+const ContactShadow = preload("res://scripts/world/contact_shadow.gd")
 const DataLoader = preload("res://scripts/core/data_loader.gd")
 const LowPoly = preload("res://scripts/world/lowpoly.gd")
 const Ambience = preload("res://scripts/world/ambience.gd")
@@ -15,6 +16,7 @@ const LAMP_ON := Color(1.0, 0.92, 0.65, 1.0)
 const LAMP_OFF := Color(0.3, 0.3, 0.28, 0.0)
 const MAX_BUBBLES := 240
 
+var _shadows: MultiMeshInstance3D
 var grid: Node3D  # SandGrid
 ## Por equipo: {type, tier, res, base: Transform3D, body, bulb, cone, turbine (índices), angle, seed, state}
 var _items: Array = []
@@ -59,6 +61,10 @@ func rebuild() -> void:
 		(_groups[key] as Node).queue_free()
 	_groups.clear()
 	_items.clear()
+	if _shadows == null:
+		_shadows = ContactShadow.multimesh()
+		add_child(_shadows)
+	_shadows.multimesh.instance_count = GameState.equipment.size()
 	var counts := {}
 	for i in GameState.equipment.size():
 		var data := GameState.equipment_data(i)
@@ -142,6 +148,9 @@ func refresh() -> void:
 		var s := Models.scale_for(int(item["tier"]))
 		var base := Transform3D(Basis.from_scale(Vector3.ONE * s), grid.cell_to_world(e["cell"]))
 		item["base"] = base
+		# Sombra de contacto (ARTE.md §3): sobre la plataforma, o sobre la arena (Cámara)
+		var y := ContactShadow.HEIGHT if item["res"] == "rest" else 0.17
+		_shadows.multimesh.set_instance_transform(i, ContactShadow.at(base.origin + Vector3(0, y, 0), 0.62 * s * (1.6 if item["res"] == "rest" else 1.0)))
 		_mm("body:" + str(item["type"])).set_instance_transform(int(item["body"]), base)
 		if int(item["bulb"]) >= 0:
 			_mm("bulbs:%d" % item["tier"]).set_instance_transform(int(item["bulb"]), base)

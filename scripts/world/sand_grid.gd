@@ -68,7 +68,7 @@ func _build_sand(jitter: float, color: Color) -> MeshInstance3D:
 	rng.seed = 1234  # siempre el mismo relieve
 	var size := world_size()
 	var border := 16.0              # metros de arena fuera de la cuadrícula
-	var step := cell_size / 2.0     # resolución del relieve
+	var step := cell_size * 0.625   # resolución del relieve (1,25 m: menos triángulos)
 	var nx := int(ceil((size.x + border * 2.0) / step))
 	var nz := int(ceil((size.y + border * 2.0) / step))
 	var x0 := -size.x / 2.0 - border

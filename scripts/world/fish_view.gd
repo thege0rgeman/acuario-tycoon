@@ -1,6 +1,6 @@
 extends Node3D
 ## Peces: cada tier de coral atrae su especie, que nada en bancos alrededor de su arrecife.
-## Una MultiMesh por especie (6 llamadas de dibujo para todos los peces); el nado y la cola
+## Una MultiMesh por especie y sala (así se descartan las salas fuera de cámara); el nado y la cola
 ## los anima assets/shaders/fish.gdshader. La cantidad crece con el Atractivo de los corales
 ## de ese tier en esa sala, con un límite total por rendimiento.
 
@@ -8,7 +8,7 @@ const DataLoader = preload("res://scripts/core/data_loader.gd")
 const LowPoly = preload("res://scripts/world/lowpoly.gd")
 const FISH_SHADER = preload("res://assets/shaders/fish.gdshader")
 
-const MAX_FISH := 360          # límite total (móviles de gama media)
+const MAX_FISH := 320          # límite total (móviles de gama media; con 13 salas, < 200.000 triángulos)
 const MAX_PER_GROUP := 18      # por especie y arrecife
 const FISH_PER_CORAL := 2.5
 const REFRESH_SECONDS := 4.0   # la salud cambia despacio: se recalcula cada pocos segundos
@@ -26,7 +26,9 @@ const SPECIES := {
 }
 
 var grid: Node3D
-var _multimeshes: Dictionary = {}  # tier -> MultiMeshInstance3D
+var _multimeshes: Dictionary = {}  # sala*10 + tier -> MultiMeshInstance3D
+var _meshes: Dictionary = {}       # tier -> malla del pez
+var _materials: Dictionary = {}    # tier -> material
 var _timer := 0.0
 var _dirty := true
 
@@ -34,24 +36,12 @@ var _dirty := true
 func setup(sand_grid: Node3D) -> void:
 	grid = sand_grid
 	for tier: int in SPECIES:
-		var mmi := MultiMeshInstance3D.new()
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		mm.use_custom_data = true
-		mm.mesh = _fish_mesh(SPECIES[tier])
-		mmi.multimesh = mm
+		_meshes[tier] = _fish_mesh(SPECIES[tier])
 		var mat := ShaderMaterial.new()
 		mat.shader = FISH_SHADER
 		mat.set_shader_parameter("glow", SPECIES[tier]["glow"])
 		mat.set_shader_parameter("wag_speed", 7.0 + tier * 0.6)
-		mmi.material_override = mat
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		# Se mueven en el shader: el AABB cubre todo el mundo para que no desaparezcan.
-		var size: Vector2 = grid.world_size()
-		mmi.custom_aabb = AABB(Vector3(-size.x / 2.0, -1, -size.y / 2.0), Vector3(size.x, 6, size.y))
-		add_child(mmi)
-		_multimeshes[tier] = mmi
+		_materials[tier] = mat
 	for sig: Signal in [Events.coral_built, Events.coral_placed]:
 		sig.connect(func(_r: int, _s: int) -> void: _dirty = true)
 	Events.room_opened.connect(func(_n: int) -> void: _dirty = true)
@@ -94,20 +84,45 @@ func _rebuild() -> void:
 			groups.append([tier, r, WILD_SCHOOL, true])
 			total += WILD_SCHOOL
 	var factor := minf(1.0, float(MAX_FISH) / maxf(1.0, total))
-	var per_species := {}
+	var per_key := {}
 	for g: Array in groups:
 		g[2] = maxi(1, int(round(g[2] * factor)))
-		per_species[g[0]] = int(per_species.get(g[0], 0)) + int(g[2])
-	for tier: int in _multimeshes:
-		var mm: MultiMesh = (_multimeshes[tier] as MultiMeshInstance3D).multimesh
-		var count := int(per_species.get(tier, 0))
+		var key := int(g[1]) * 10 + int(g[0])
+		per_key[key] = int(per_key.get(key, 0)) + int(g[2])
+		_group(key)
+	for key: int in _multimeshes:
+		var mm: MultiMesh = (_multimeshes[key] as MultiMeshInstance3D).multimesh
+		var count := int(per_key.get(key, 0))
 		if mm.instance_count != count:
 			mm.instance_count = count
 		var i := 0
 		for g: Array in groups:
-			if int(g[0]) != tier:
+			if int(g[1]) * 10 + int(g[0]) != key:
 				continue
-			i = _fill_school(mm, i, int(g[1]), tier, int(g[2]), bool(g[3]))
+			i = _fill_school(mm, i, int(g[1]), int(g[0]), int(g[2]), bool(g[3]))
+
+
+## MultiMesh de una especie en una sala. Los peces se mueven en el shader, así que su caja
+## (custom_aabb) cubre la sala y los bancos salvajes de alrededor, no todo el mundo.
+func _group(key: int) -> void:
+	if _multimeshes.has(key):
+		return
+	var reef := key / 10
+	var tier := key % 10
+	var mmi := MultiMeshInstance3D.new()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = _meshes[tier]
+	mmi.multimesh = mm
+	mmi.material_override = _materials[tier]
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var cell: Vector2i = GameState.reefs[reef]["cell"]
+	var center: Vector3 = grid.cell_to_world(cell) + Vector3(grid.cell_size / 2.0, 0, grid.cell_size / 2.0)
+	mmi.custom_aabb = AABB(center + Vector3(-7, -1, -7), Vector3(14, 7, 14))
+	add_child(mmi)
+	_multimeshes[key] = mmi
 
 
 ## Un banco de peces: comparten órbita y velocidad, con pequeñas diferencias entre ellos.

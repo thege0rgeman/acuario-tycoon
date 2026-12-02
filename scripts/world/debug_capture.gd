@@ -14,6 +14,7 @@ var _dir := ProjectSettings.globalize_path("res://capturas")  # en .gitignore
 var _rooms := 6
 var _prefix := "captura"
 var _main: Node3D
+var _tris := false  # --tris: solo cuenta triángulos por parte del mundo y sale
 
 
 func _ready() -> void:
@@ -23,6 +24,8 @@ func _ready() -> void:
 			_dir = arg.substr(8)
 		elif arg.begins_with("--rooms="):
 			_rooms = int(arg.substr(8))
+		elif arg == "--tris":
+			_tris = true
 		elif arg.begins_with("--prefix="):
 			_prefix = arg.substr(9)
 	DisplayServer.window_set_size(Vector2i(540, 1170))
@@ -36,6 +39,11 @@ func _ready() -> void:
 
 
 func _run() -> void:
+	if _tris:
+		await _wait(1.0)
+		_count_triangles()
+		get_tree().quit()
+		return
 	var cam: Camera3D = _main.get_node("IsoCamera")
 	var grid: Node3D = _main.get_node("SandGrid")
 	var reef0: Vector3 = grid.cell_to_world(GameState.reefs[0]["cell"]) + Vector3(1, 0, 1)
@@ -82,6 +90,49 @@ func _run() -> void:
 	f.close()
 	print("\n".join(fps))
 	get_tree().quit()
+
+
+## Triángulos de la escena (geometría, sin contar pases de sombra) por nodo de primer nivel.
+func _count_triangles() -> void:
+	var totals := {}
+	var casters := 0
+	for node: Node in _main.find_children("*", "GeometryInstance3D", true, false):
+		var gi := node as GeometryInstance3D
+		if not gi.is_visible_in_tree():
+			continue
+		var mesh: Mesh = null
+		var count := 1
+		if gi is MeshInstance3D:
+			mesh = (gi as MeshInstance3D).mesh
+		elif gi is MultiMeshInstance3D and (gi as MultiMeshInstance3D).multimesh != null:
+			mesh = (gi as MultiMeshInstance3D).multimesh.mesh
+			count = (gi as MultiMeshInstance3D).multimesh.visible_instance_count
+			if count < 0:
+				count = (gi as MultiMeshInstance3D).multimesh.instance_count
+		if mesh == null:
+			continue
+		var tris := 0
+		for i in mesh.get_surface_count():
+			var arr := mesh.surface_get_arrays(i)
+			var idx: Variant = arr[Mesh.ARRAY_INDEX]
+			tris += ((idx as PackedInt32Array).size() if idx != null else (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()) / 3
+		tris *= count
+		var top := node
+		while top.get_parent() != _main:
+			top = top.get_parent()
+		totals[top.name] = int(totals.get(top.name, 0)) + tris
+		var detail := "  %s/%s" % [top.name, str(gi.name).left(14)]
+		totals[detail] = int(totals.get(detail, 0)) + tris
+		if gi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			casters += tris
+	var sum := 0
+	for k: String in totals:
+		if not k.begins_with(" "):
+			sum += int(totals[k])
+		elif int(totals[k]) < 2000:
+			continue
+		print("%s: %d k" % [k, int(totals[k]) / 1000])
+	print("TOTAL geometría: %d k triángulos · proyectan sombra: %d k" % [sum / 1000, casters / 1000])
 
 
 func _wait(seconds: float) -> void:

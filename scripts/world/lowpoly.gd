@@ -10,6 +10,9 @@ const PIECE_BOTTOM := 0.86
 const PIECE_TOP := 1.04
 const OBJECT_BOTTOM := 0.62
 const OBJECT_TOP := 1.06
+## Tamaño mínimo para biselar: cajas con su lado menor >= 0,18 m; cilindros de radio >= 0,15 m.
+const BEVEL_MIN_SIZE := 0.18
+const BEVEL_MIN_RADIUS := 0.15
 
 var _verts := PackedVector3Array()
 var _normals := PackedVector3Array()
@@ -113,7 +116,7 @@ func sphere(center: Vector3, radius: Vector3, color: Color, segments: int = 8, r
 func cylinder(from: Vector3, to: Vector3, bottom_radius: float, top_radius: float, color: Color, segments: int = 6) -> void:
 	var length := from.distance_to(to)
 	var bevel := minf(0.035, minf(length, maxf(bottom_radius, top_radius)) * 0.22)
-	if bevel >= 0.01 and minf(bottom_radius, top_radius if top_radius > 0.0 else bottom_radius) > bevel * 1.5:
+	if maxf(bottom_radius, top_radius) >= BEVEL_MIN_RADIUS and length >= 0.2 and minf(bottom_radius, top_radius if top_radius > 0.0 else bottom_radius) > bevel * 1.5:
 		_bevel_cylinder(Transform3D(_basis_towards(to - from), from), length, bottom_radius, top_radius, color, segments, bevel)
 		return
 	var m := CylinderMesh.new()
@@ -130,7 +133,8 @@ func cylinder(from: Vector3, to: Vector3, bottom_radius: float, top_radius: floa
 func box(center: Vector3, size: Vector3, color: Color, rot: Basis = Basis.IDENTITY) -> void:
 	var smallest := minf(size.x, minf(size.y, size.z))
 	var bevel := minf(0.045, smallest * 0.2)
-	if bevel < 0.008:
+	# Solo las piezas grandes llevan bisel (en las pequeñas no se ve y cuesta triángulos)
+	if smallest < BEVEL_MIN_SIZE or maxf(size.x, maxf(size.y, size.z)) < 0.5:
 		var m := BoxMesh.new()
 		m.size = size
 		add_mesh(m, Transform3D(rot, center), color)

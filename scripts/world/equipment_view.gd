@@ -20,7 +20,7 @@ var _shadows: MultiMeshInstance3D
 var grid: Node3D  # SandGrid
 ## Por equipo: {type, tier, res, base: Transform3D, body, bulb, cone, turbine (índices), angle, seed, state}
 var _items: Array = []
-var _groups: Dictionary = {}  # clave ("body:id", "bulbs:t", "cone:t", "turbine:t") -> MultiMeshInstance3D
+var _groups: Dictionary = {}  # clave ("z1_2|body:id", "z1_2|bulbs:t"...: agrupadas por sala para el descarte) -> MultiMeshInstance3D
 var _body_material: StandardMaterial3D
 var _lamp_material: ShaderMaterial
 var _cone_material: ShaderMaterial
@@ -71,16 +71,17 @@ func rebuild() -> void:
 		var tier := int(data.get("tier", 1))
 		var res := str(data["resource"])
 		var item := {"type": str(data["id"]), "tier": tier, "res": res, "seed": randf(), "angle": randf() * TAU,
-			"state": 2, "bulb": -1, "cone": -1, "turbine": -1}
-		item["body"] = _count(counts, "body:" + str(item["type"]))
+			"state": 2, "bulb": -1, "cone": -1, "turbine": -1,
+			"g": _zone(GameState.equipment[i]["cell"])}
+		item["body"] = _count(counts, str(item["g"]) + "body:" + str(item["type"]))
 		if res == "light":
-			item["bulb"] = _count(counts, "bulbs:%d" % tier)
-			item["cone"] = _count(counts, "cone:%d" % tier)
+			item["bulb"] = _count(counts, str(item["g"]) + "bulbs:%d" % tier)
+			item["cone"] = _count(counts, str(item["g"]) + "cone:%d" % tier)
 		elif res == "electricity":
-			item["turbine"] = _count(counts, "turbine:%d" % tier)
+			item["turbine"] = _count(counts, str(item["g"]) + "turbine:%d" % tier)
 		_items.append(item)
 	for key: String in counts:
-		var parts := key.split(":")
+		var parts := key.split("|")[1].split(":")
 		var mesh: Mesh
 		var mat: Material = _body_material
 		var colors := false
@@ -105,13 +106,19 @@ func rebuild() -> void:
 		mm.instance_count = int(counts[key])
 		mmi.multimesh = mm
 		mmi.material_override = mat
-		if parts[0] != "body":
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Sin sombra del sol: los equipos tienen sombra de contacto (ARTE.md §3) y así se ahorran triángulos
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mmi)
 		_groups[key] = mmi
 	refresh()
 	_update_lights()
 	_update_turbines(0.0)
+
+
+## Zona de 8 x 8 casillas (unas 4 salas): las MultiMesh se agrupan por zona para que las de
+## fuera de cámara se descarten, sin multiplicar demasiado las llamadas de dibujo.
+static func _zone(cell: Vector2i) -> String:
+	return "z%d_%d|" % [cell.x / 8, cell.y / 8]
 
 
 static func _count(counts: Dictionary, key: String) -> int:
@@ -151,10 +158,10 @@ func refresh() -> void:
 		# Sombra de contacto (ARTE.md §3): sobre la plataforma, o sobre la arena (Cámara)
 		var y := ContactShadow.HEIGHT if item["res"] == "rest" else 0.17
 		_shadows.multimesh.set_instance_transform(i, ContactShadow.at(base.origin + Vector3(0, y, 0), 0.62 * s * (1.6 if item["res"] == "rest" else 1.0)))
-		_mm("body:" + str(item["type"])).set_instance_transform(int(item["body"]), base)
+		_mm(str(item["g"]) + "body:" + str(item["type"])).set_instance_transform(int(item["body"]), base)
 		if int(item["bulb"]) >= 0:
-			_mm("bulbs:%d" % item["tier"]).set_instance_transform(int(item["bulb"]), base)
-			_mm("cone:%d" % item["tier"]).set_instance_transform(int(item["cone"]), base)
+			_mm(str(item["g"]) + "bulbs:%d" % item["tier"]).set_instance_transform(int(item["bulb"]), base)
+			_mm(str(item["g"]) + "cone:%d" % item["tier"]).set_instance_transform(int(item["cone"]), base)
 		var health := float(e["health"])
 		# 0 = apagado (suelo de salud), 1 = parpadea (necesita cuidados), 2 = bien
 		var state := 2
@@ -189,7 +196,7 @@ func _update_turbines(delta: float) -> void:
 		item["angle"] = float(item["angle"]) + speed * delta
 		var tier := int(item["tier"])
 		var local := Transform3D(Basis(Vector3.FORWARD, float(item["angle"])), Models.hub_position(tier))
-		_mm("turbine:%d" % tier).set_instance_transform(int(item["turbine"]), (item["base"] as Transform3D) * local)
+		_mm(str(item["g"]) + "turbine:%d" % tier).set_instance_transform(int(item["turbine"]), (item["base"] as Transform3D) * local)
 
 
 func _update_lights() -> void:
@@ -199,8 +206,8 @@ func _update_lights() -> void:
 		var state := int(item["state"])
 		var on := state == 2 or (state == 1 and _flicker(float(item["seed"])))
 		var tier := int(item["tier"])
-		_mm("bulbs:%d" % tier).set_instance_color(int(item["bulb"]), LAMP_ON if on else LAMP_OFF)
-		_mm("cone:%d" % tier).set_instance_color(int(item["cone"]), Color(1, 1, 1, 1.0 if on else 0.0))
+		_mm(str(item["g"]) + "bulbs:%d" % tier).set_instance_color(int(item["bulb"]), LAMP_ON if on else LAMP_OFF)
+		_mm(str(item["g"]) + "cone:%d" % tier).set_instance_color(int(item["cone"]), Color(1, 1, 1, 1.0 if on else 0.0))
 
 
 ## Parpadeo irregular (encendido la mayor parte del tiempo).

@@ -4,6 +4,7 @@ extends Node3D
 ## o (sin modo) abrir el popup del coral/equipo tocado.
 
 const DataLoader = preload("res://scripts/core/data_loader.gd")
+const Graphics = preload("res://scripts/world/graphics.gd")
 
 enum Mode { NONE, PLACE_CORAL, PLACE_EQUIPMENT, MOVE_EQUIPMENT }
 
@@ -23,6 +24,8 @@ var moving_index: int = -1   # equipo que se mueve
 
 func _ready() -> void:
 	var cfg := DataLoader.config()
+	# Pase final de pantalla: tilt-shift según la calidad gráfica (ARTE.md §3, §9)
+	($PostFX/Rect.material as ShaderMaterial).set_shader_parameter("tilt_shift", 1.0 if Graphics.tilt_shift_enabled() else 0.0)
 	sand_grid.build(cfg.get("world", {}))
 	reef_view.setup(sand_grid)
 	equipment_view.setup(sand_grid)

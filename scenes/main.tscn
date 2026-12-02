@@ -10,9 +10,9 @@
 [ext_resource type="Script" path="res://scripts/world/ambience.gd" id="8_amb"]
 [ext_resource type="Script" path="res://scripts/ui/debug_overlay.gd" id="9_fps"]
 [ext_resource type="Script" path="res://scripts/world/fish_view.gd" id="10_fish"]
-[ext_resource type="Shader" path="res://assets/shaders/vignette.gdshader" id="11_vig"]
+[ext_resource type="Shader" path="res://assets/shaders/post.gdshader" id="11_vig"]
 
-[sub_resource type="ShaderMaterial" id="Vignette_mat"]
+[sub_resource type="ShaderMaterial" id="PostFX_mat"]
 shader = ExtResource("11_vig")
 
 [sub_resource type="Environment" id="Environment_sea"]
@@ -83,11 +83,11 @@ size = 28.0
 current = true
 script = ExtResource("3_cam")
 
-[node name="Vignette" type="CanvasLayer" parent="."]
+[node name="PostFX" type="CanvasLayer" parent="."]
 layer = 0
 
-[node name="Rect" type="ColorRect" parent="Vignette"]
-material = SubResource("Vignette_mat")
+[node name="Rect" type="ColorRect" parent="PostFX"]
+material = SubResource("PostFX_mat")
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0

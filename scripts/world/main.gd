@@ -5,6 +5,7 @@ extends Node3D
 
 const DataLoader = preload("res://scripts/core/data_loader.gd")
 const Graphics = preload("res://scripts/world/graphics.gd")
+const Station = preload("res://scripts/world/station.gd")
 
 enum Mode { NONE, PLACE_CORAL, PLACE_EQUIPMENT, MOVE_EQUIPMENT }
 
@@ -32,8 +33,8 @@ func _ready() -> void:
 	staff_view.setup(sand_grid)
 	ambience.setup(sand_grid.world_size())
 	fish_view.setup(sand_grid)
-	var half: Vector2 = sand_grid.world_size() / 2.0
-	camera.setup(cfg.get("camera", {}), Rect2(-half, half * 2.0))
+	# Límites de la cámara: el macizo de la Estación Abisal (ARTE.md §10b)
+	camera.setup(cfg.get("camera", {}), Station.bounds().grow(4.0))
 	_center_camera_on_rooms()
 
 	camera.tapped.connect(_on_world_tapped)
@@ -148,24 +149,32 @@ func _tap_inspect(screen_pos: Vector2) -> void:
 
 ## Casilla de arena bajo un punto de la pantalla (puede estar fuera de la cuadrícula).
 func _ground_cell(screen_pos: Vector2) -> Vector2i:
+	var p: Vector2 = sand_grid.ray_to_cell_pos(camera.project_ray_origin(screen_pos), camera.project_ray_normal(screen_pos))
+	if p.x > -INF:
+		return Vector2i(roundi(p.x), roundi(p.y))
+	# Fuera de las salas (p. ej. la Cámara de descompresión): suelo lógico de siempre
 	var hit: Variant = Plane(Vector3.UP, 0.0).intersects_ray(camera.project_ray_origin(screen_pos), camera.project_ray_normal(screen_pos))
 	if hit == null:
 		return Vector2i(-1, -1)
 	return sand_grid.world_to_cell(hit)
 
 
-## Cámara inicial centrada en el conjunto de salas abiertas; si no caben, se aleja lo justo.
+## Cámara inicial: encuadra las salas abiertas desde la cima y deja ver el edificio de debajo
+## (con solo la sala 1: la cima con la torre y las terrazas que bajan).
 func _center_camera_on_rooms() -> void:
 	if GameState.reefs.is_empty():
 		return
+	var sum := Vector3.ZERO
 	var lo := Vector2(INF, INF)
 	var hi := Vector2(-INF, -INF)
 	for reef: Dictionary in GameState.reefs:
-		var c: Vector3 = sand_grid.cell_to_world(reef["cell"]) + Vector3(sand_grid.cell_size / 2.0, 0, sand_grid.cell_size / 2.0)
+		var c: Vector3 = sand_grid.reef_center(reef["cell"])
+		sum += c
 		lo = Vector2(minf(lo.x, c.x), minf(lo.y, c.z))
 		hi = Vector2(maxf(hi.x, c.x), maxf(hi.y, c.z))
-	camera.center_on(Vector3((lo.x + hi.x) / 2.0, 0.0, (lo.y + hi.y) / 2.0))
-	# Vista en diagonal: la diagonal del conjunto debe caber a lo ancho
-	var span := (hi - lo).length() + 4.0
-	var fit := span * camera.get_viewport().get_visible_rect().size.y / maxf(1.0, camera.get_viewport().get_visible_rect().size.x)
-	camera.size = clampf(maxf(camera.size, fit), camera.zoom_min, camera.zoom_max)
+	# Encuadre desde la cima y algo por debajo de las salas abiertas: se ve el edificio de debajo
+	var center := sum / GameState.reefs.size() + Station.V_AXIS * 6.0 + Vector3(0, -2.0, 0)
+	camera.center_on(center)
+	var span := (hi - lo).length() + 16.0
+	var fit := span * camera.get_viewport().get_visible_rect().size.y / maxf(1.0, camera.get_viewport().get_visible_rect().size.x) * 0.75
+	camera.size = clampf(maxf(30.0, fit), camera.zoom_min, camera.zoom_max)

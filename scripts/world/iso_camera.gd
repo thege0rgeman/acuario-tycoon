@@ -110,5 +110,9 @@ func _apply() -> void:
 
 ## Centra la cámara en un punto del suelo.
 func center_on(point: Vector3) -> void:
+	# Un punto en alto se ve donde su línea de vista corta el suelo (el foco vive en y = 0)
+	var back := global_transform.basis.z
+	if absf(back.y) > 0.01:
+		point -= back * (point.y / back.y)
 	focus = point
 	_apply()

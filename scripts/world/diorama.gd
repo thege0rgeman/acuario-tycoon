@@ -19,6 +19,7 @@ const TUNNEL_RADIUS := 0.42
 const TUNNEL_HEIGHT := 0.75
 const PAD_COLOR := Color("#5C6873")  # metal en sombra (ARTE.md §2)
 const PAD_EDGE := Palette.BRASS
+const BRASS_RAIL := Palette.BRASS
 
 
 ## Roca redondeada con la cara de arriba casi plana, manchas de arena y musgo, y piedras.
@@ -196,38 +197,55 @@ static func tunnel(glass: LowPoly, frame: LowPoly, a: Vector3, b: Vector3) -> vo
 
 ## Anexo de equipos: una sola losa compacta pegada a la cúpula, con las plataformas apenas
 ## marcadas (el borde turquesa va aparte, en annex_glow, y solo se ve al colocar o mover).
-## `cells` son los centros en el mundo de las plataformas activas; `dome` es el centro de la cúpula.
-static func annex(lp: LowPoly, cells: Array, dome: Vector3, cell_size: float) -> void:
+## Bahía técnica (ARTE.md §10b): balcón excavado delante de la sala, con las plataformas de los
+## equipos marcadas, barandilla en los bordes que dan al vacío y unión con la cúpula.
+## `cells` son los centros en el mundo de las plataformas activas; `rot` orienta el balcón.
+static func annex(lp: LowPoly, cells: Array, dome: Vector3, pitch: float, rot: Basis = Basis.IDENTITY) -> void:
+	if cells.is_empty():
+		return
 	var slab := PAD_COLOR.darkened(0.2)
+	var u := rot.x
+	var v := rot.z
 	for c: Vector3 in cells:
-		# Losa continua: cada casilla entera (las contiguas se juntan en una sola pieza)
-		lp.box(c + Vector3(0, 0.07, 0), Vector3(cell_size * 1.0, 0.14, cell_size * 1.0), slab)
-		lp.box(c + Vector3(0, 0.15, 0), Vector3(cell_size * 0.86, 0.02, cell_size * 0.86), PAD_COLOR)
-	# Unión con la cúpula: la losa llega hasta el borde del cristal
-	var minp: Vector3 = cells[0]
-	var maxp: Vector3 = cells[0]
+		lp.box(c + Vector3(0, -0.06, 0), Vector3(pitch, 0.3, pitch), slab, rot)
+		lp.box(c + Vector3(0, 0.1, 0), Vector3(pitch * 0.84, 0.03, pitch * 0.84), PAD_COLOR, rot)
+	# Barandilla en los bordes sin vecina (salvo el que mira a la cúpula)
 	for c: Vector3 in cells:
-		minp = Vector3(minf(minp.x, c.x), 0, minf(minp.z, c.z))
-		maxp = Vector3(maxf(maxp.x, c.x), 0, maxf(maxp.z, c.z))
-	var center := (minp + maxp) / 2.0
-	var near := Vector3(clampf(dome.x, minp.x - cell_size / 2.0, maxp.x + cell_size / 2.0), 0, clampf(dome.z, minp.z - cell_size / 2.0, maxp.z + cell_size / 2.0))
+		for d: Vector3 in [u, -u, v, -v]:
+			var n: Vector3 = c + d * pitch
+			var has := false
+			for o: Vector3 in cells:
+				if o.distance_to(n) < pitch * 0.3:
+					has = true
+					break
+			if has or d.dot(dome - c) > pitch * 0.4:
+				continue
+			var edge := c + d * pitch * 0.48
+			var side := d.cross(Vector3.UP).normalized() * pitch * 0.5
+			for e in [-1.0, 1.0]:
+				lp.cylinder(edge + side * e, edge + side * e + Vector3(0, 0.42, 0), 0.025, 0.025, METAL, 4)
+			lp.cylinder(edge - side + Vector3(0, 0.42, 0), edge + side + Vector3(0, 0.42, 0), 0.03, 0.03, BRASS_RAIL, 4)
+	# Pasarela hasta la cúpula
+	var near: Vector3 = cells[0]
+	for c: Vector3 in cells:
+		if c.distance_to(dome) < near.distance_to(dome):
+			near = c
 	var to_dome := dome - near
 	to_dome.y = 0.0
-	var gap := to_dome.length() - DOME_RADIUS * 0.9
+	var gap := to_dome.length() - DOME_RADIUS * 0.9 - pitch * 0.5
 	if gap > 0.05:
 		var dir := to_dome.normalized()
-		var mid := near + dir * gap / 2.0
-		var basis := Basis(Vector3.UP, atan2(dir.x, dir.z))
-		lp.box(mid + Vector3(0, 0.07, 0), Vector3(cell_size * 0.9, 0.14, gap), slab, basis)
+		var mid := near + dir * (pitch * 0.5 + gap / 2.0)
+		lp.box(mid + Vector3(0, 0.0, 0), Vector3(pitch * 0.7, 0.18, gap + 0.1), slab, Basis(Vector3.UP, atan2(dir.x, dir.z)))
 
 
 ## Bordes turquesa de las plataformas (malla aparte que se enciende al colocar o mover equipos).
-static func annex_glow(lp: LowPoly, cells: Array, cell_size: float) -> void:
+static func annex_glow(lp: LowPoly, cells: Array, pitch: float, rot: Basis = Basis.IDENTITY) -> void:
 	for c: Vector3 in cells:
-		var e := cell_size * 0.43
+		var e := pitch * 0.43
 		for k in 4:
-			var rot := Basis(Vector3.UP, PI / 2.0 * k)
-			lp.box(c + rot * Vector3(0, 0.18, e), Vector3(cell_size * 0.86, 0.03, 0.07), Color.WHITE, rot)
+			var r := rot * Basis(Vector3.UP, PI / 2.0 * k)
+			lp.box(c + r * Vector3(0, 0.14, e), Vector3(pitch * 0.86, 0.03, 0.06), Color.WHITE, r)
 
 
 ## Casillas de las 6 plataformas iniciales del anexo de una sala (data/rooms.json annex_offsets).

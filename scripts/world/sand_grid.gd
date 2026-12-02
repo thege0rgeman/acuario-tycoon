@@ -3,6 +3,8 @@ extends Node3D
 ## Centrado en el origen; cada celda mide `cell_size` metros.
 
 const LowPoly = preload("res://scripts/world/lowpoly.gd")
+const Station = preload("res://scripts/world/station.gd")
+const PROP_SHADER = preload("res://assets/shaders/prop_anim.gdshader")
 
 var grid_width: int = 20
 var grid_depth: int = 20
@@ -10,6 +12,7 @@ var cell_size: float = 2.0
 
 var _sand: MeshInstance3D
 var _lines: MeshInstance3D
+var _dormant: MeshInstance3D  # huecos de las salas aún cerradas (ARTE.md §10b)
 
 
 func build(cfg: Dictionary) -> void:
@@ -27,6 +30,61 @@ func build(cfg: Dictionary) -> void:
 	_lines.visible = false
 	add_child(_sand)
 	add_child(_lines)
+	Station.configure(cell_size, -world_size() / 2.0)
+	_build_station()
+	Events.room_opened.connect(func(_n: int) -> void: _build_dormant())
+	Events.game_loaded.connect(_build_dormant)
+
+
+## El macizo de la Estación Abisal (una malla de roca y otra de luces) y su ascensor animado.
+func _build_station() -> void:
+	var rock := LowPoly.new()
+	var glow := LowPoly.new()
+	Station.build_massif(rock, glow)
+	var mi := MeshInstance3D.new()
+	mi.name = "Macizo"
+	mi.mesh = rock.commit(false)
+	mi.material_override = LowPoly.vertex_color_material()
+	add_child(mi)
+	var gmat := ShaderMaterial.new()
+	gmat.shader = PROP_SHADER
+	gmat.set_shader_parameter("emission", 2.0)
+	var gi := MeshInstance3D.new()
+	gi.mesh = glow.commit(false)
+	gi.material_override = gmat
+	gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(gi)
+	var lift := MeshInstance3D.new()
+	lift.name = "Ascensor"
+	lift.mesh = Station.elevator_mesh()
+	var lmat := ShaderMaterial.new()
+	lmat.shader = PROP_SHADER
+	lmat.set_shader_parameter("bob_amp", 6.5)
+	lmat.set_shader_parameter("bob_speed", 0.35)
+	lmat.set_shader_parameter("emission", 0.4)
+	lift.material_override = lmat
+	lift.position = Station.tower_base() + Vector3(0, 7.0, 0)
+	lift.extra_cull_margin = 8.0
+	lift.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(lift)
+	_build_dormant()
+
+
+## Salas dormidas: visibles pero apagadas y desaturadas (se rehace al abrir una sala).
+func _build_dormant() -> void:
+	if _dormant != null:
+		_dormant.queue_free()
+	var lp := LowPoly.new()
+	for n in range(GameState.rooms_open + 1, Station.room_count() + 1):
+		Station.dormant_room(lp, n)
+	_dormant = MeshInstance3D.new()
+	_dormant.name = "SalasDormidas"
+	_dormant.mesh = lp.commit(false)
+	var mat := LowPoly.vertex_color_material(1.0)
+	mat.rim_enabled = false  # sin el contraluz turquesa: apagadas
+	_dormant.material_override = mat
+	_dormant.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_dormant)
 
 
 ## Tamaño total en metros (X, Z).
@@ -34,16 +92,25 @@ func world_size() -> Vector2:
 	return Vector2(grid_width * cell_size, grid_depth * cell_size)
 
 
-## Centro en el mundo de la celda (x, z).
+## Centro en el mundo de la celda (x, z): su sitio en la Estación Abisal (station.gd).
 func cell_to_world(cell: Vector2i) -> Vector3:
-	var origin := -world_size() / 2.0
-	return Vector3(origin.x + (cell.x + 0.5) * cell_size, 0.0, origin.y + (cell.y + 0.5) * cell_size)
+	return Station.cell_pos_to_world(Vector2(cell))
 
 
 ## Punto del mundo para una posición en casillas con decimales (0,0 = centro de la casilla 0,0).
 func cell_pos_to_world(pos: Vector2) -> Vector3:
-	var origin := -world_size() / 2.0
-	return Vector3(origin.x + (pos.x + 0.5) * cell_size, 0.0, origin.y + (pos.y + 0.5) * cell_size)
+	return Station.cell_pos_to_world(pos)
+
+
+## Centro del arrecife (y de la cúpula) de una sala, a partir de su casilla de arrecife.
+func reef_center(reef_cell: Vector2i) -> Vector3:
+	return Station.cell_pos_to_world(Vector2(reef_cell) + Vector2(0.5, 0.5))
+
+
+## Casilla (con decimales) que hay bajo un rayo de la cámara, sobre el suelo de las salas
+## (o `lift` metros más arriba). (-INF, -INF) si no toca ninguna sala.
+func ray_to_cell_pos(from: Vector3, dir: Vector3, lift: float = 0.0, only_room: int = 0) -> Vector2:
+	return Station.ray_to_cell_pos(from, dir, lift, only_room)
 
 
 ## Inversa de cell_pos_to_world: posición en casillas con decimales de un punto del mundo.
@@ -117,6 +184,7 @@ func _build_sand(jitter: float, color: Color) -> MeshInstance3D:
 
 ## La cuadrícula solo se ve al colocar o mover equipos.
 func set_lines_visible(v: bool) -> void:
+	v = false  # La Estación Abisal no usa la cuadrícula de arena: las bahías se resaltan solas
 	if _lines != null:
 		_lines.visible = v
 

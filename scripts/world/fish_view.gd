@@ -119,7 +119,7 @@ func _group(key: int) -> void:
 	mmi.material_override = _materials[tier]
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var cell: Vector2i = GameState.reefs[reef]["cell"]
-	var center: Vector3 = grid.cell_to_world(cell) + Vector3(grid.cell_size / 2.0, 0, grid.cell_size / 2.0)
+	var center: Vector3 = grid.reef_center(cell)
 	mmi.custom_aabb = AABB(center + Vector3(-7, -1, -7), Vector3(14, 7, 14))
 	add_child(mmi)
 	_multimeshes[key] = mmi
@@ -130,7 +130,7 @@ func _fill_school(mm: MultiMesh, start: int, reef: int, tier: int, count: int, w
 	var rng := RandomNumberGenerator.new()
 	rng.seed = reef * 100 + tier + (7777 if wild else 0)  # el mismo banco no "salta" al recalcular
 	var cell: Vector2i = GameState.reefs[reef]["cell"]
-	var center: Vector3 = grid.cell_to_world(cell) + Vector3(grid.cell_size / 2.0, 0, grid.cell_size / 2.0)
+	var center: Vector3 = grid.reef_center(cell)
 	var speed := rng.randf_range(0.25, 0.45) * (1.0 if rng.randf() < 0.5 else -1.0) / (1.0 + tier * 0.08)
 	var base_phase := rng.randf() * TAU
 	var radius := rng.randf_range(1.2, 2.0)

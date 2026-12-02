@@ -15,6 +15,7 @@ const Diorama = preload("res://scripts/world/diorama.gd")
 const Palette = preload("res://scripts/world/palette.gd")
 const ContactShadow = preload("res://scripts/world/contact_shadow.gd")
 const RoomThemes = preload("res://scripts/world/room_themes.gd")
+const Station = preload("res://scripts/world/station.gd")
 const PROP_SHADER = preload("res://assets/shaders/prop_anim.gdshader")
 
 const FOOTPRINT := 0.85        # parte del ancho de la ranura que ocupa el coral
@@ -101,10 +102,7 @@ func rebuild() -> void:
 
 ## Centro (en el suelo) del arrecife de una sala.
 func _room_center(cell: Vector2i) -> Vector3:
-	var size_cells: Array = DataLoader.reef_types()[DataLoader.room_reef_type()]["size_cells"]
-	var first: Vector3 = grid.cell_to_world(cell)
-	var last: Vector3 = grid.cell_to_world(cell + Vector2i(int(size_cells[0]), int(size_cells[1])) - Vector2i.ONE)
-	return (first + last) / 2.0
+	return grid.reef_center(cell)
 
 
 ## Silueta de la siguiente sala: cúpula fantasma turquesa y la huella de la roca.
@@ -346,11 +344,9 @@ func pick_slot(camera: Camera3D, screen_pos: Vector2) -> Vector2i:
 			if mm.mesh != null and (_slot_transform(r, s, d) * mm.mesh.get_aabb()).intersects_ray(origin, dir) != null:
 				return Vector2i(r, s)
 	for r in GameState.reefs.size():
-		var plane := Plane(Vector3.UP, reef_top(r))
-		var hit: Variant = plane.intersects_ray(origin, dir)
-		if hit == null:
+		var p: Vector2 = grid.ray_to_cell_pos(origin, dir, reef_top(r), r + 1)
+		if p.x == -INF:
 			continue
-		var p: Vector2 = grid.world_to_cell_pos(hit)
 		var half := GameState.slot_width(r) / 2.0
 		for s in (GameState.reefs[r]["slots"] as Array).size():
 			var c := GameState.slot_position(r, s)
@@ -390,21 +386,23 @@ func _build_static() -> void:
 		holder.name = "Sala%d" % room
 		add_child(holder)
 		Diorama.rock(rocks, center, top, r)
-		ContactShadow.append(shadow_v, shadow_c, Vector3(center.x, ContactShadow.HEIGHT, center.z), Diorama.ROCK_RADIUS * 1.55, 0.6)
+		ContactShadow.append(shadow_v, shadow_c, center + Vector3(0, 0.05, 0), Diorama.ROCK_RADIUS * 1.4, 0.6)
 		if RoomThemes.theme(room).get("dark", false):
 			# Fosa abisal: la arena de alrededor se hunde en la oscuridad
-			ContactShadow.append(shadow_v, shadow_c, Vector3(center.x, ContactShadow.HEIGHT + 0.01, center.z), 5.2, 1.0)
-		Diorama.decor(decor, center, top, r)
+			ContactShadow.append(shadow_v, shadow_c, center + Vector3(0, 0.06, 0), 5.2, 1.0)
+		# Algas en coordenadas locales: el vaivén del shader depende de la altura del vértice
+		Diorama.decor(decor, Vector3.ZERO, top, r)
 		Diorama.dome_glass(glass, center, shape)
 		Diorama.dome_frame(frame, center, shape)
 		RoomThemes.build(room, center, top, props, lights, holder)
 		var cells: Array = []
 		for c in GameState.annex_cells(room).slice(0, GameState.room_platforms(room)):
 			cells.append(grid.cell_to_world(c))
-		Diorama.annex(props, cells, center, grid.cell_size)  # anexo y atrezo, en una sola malla
-		Diorama.annex_glow(glow, cells, grid.cell_size)
+		Diorama.annex(props, cells, center, Station.BAY_PITCH, Station.basis())  # bahías técnicas y atrezo, en una sola malla
+		Diorama.annex_glow(glow, cells, Station.BAY_PITCH, Station.basis())
 		_add_static(rocks.commit(false), solid_mat, true, holder)
 		var decor_mi := _add_static(decor.commit(false), _coral_material, false, holder)
+		decor_mi.position = center
 		decor_mi.set_instance_shader_parameter("sway", 1.4)
 		_add_static(props.commit(false), solid_mat, false, holder)
 		_add_static(lights.commit(false), _glow_material, false, holder)
@@ -415,14 +413,7 @@ func _build_static() -> void:
 		if RoomThemes.theme(room).has("glass"):
 			glass_mat.set_shader_parameter("base_alpha", 0.22)
 		glasses.append([glass, glass_mat, holder])
-	# Túnel de cada sala a la sala anterior más cercana (va con la sala nueva)
-	for n in range(1, centers.size()):
-		var best := -1
-		for m in n:
-			if best < 0 or centers[m].distance_to(centers[n]) < centers[best].distance_to(centers[n]):
-				best = m
-		if best >= 0 and centers[best].distance_to(centers[n]) <= grid.cell_size * 4.5:
-			Diorama.tunnel(glasses[n][0], frames[n][0], centers[best], centers[n])
+	# (Los túneles de cristal sobre la arena los sustituyen los pasillos excavados del macizo, §10b)
 	for f: Array in frames:
 		_add_static((f[0] as LowPoly).commit(false), frame_mat, false, f[1])
 	for g: Array in glasses:

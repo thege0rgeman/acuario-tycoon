@@ -50,15 +50,15 @@ func _run() -> void:
 		return
 	var cam: Camera3D = _main.get_node("IsoCamera")
 	var grid: Node3D = _main.get_node("SandGrid")
-	var reef0: Vector3 = grid.cell_to_world(GameState.reefs[0]["cell"]) + Vector3(1, 0, 1)
-	var last: Vector3 = grid.cell_to_world(GameState.reefs[GameState.reefs.size() - 1]["cell"]) + Vector3(1, 0, 1)
+	var reef0: Vector3 = grid.reef_center(GameState.reefs[0]["cell"])
+	var last: Vector3 = grid.reef_center(GameState.reefs[GameState.reefs.size() - 1]["cell"])
 	var eq: Vector3 = grid.cell_to_world(GameState.equipment[0]["cell"])
 	# Vista general: centro de todas las salas, incluida la siguiente (fantasma)
 	var sum := Vector3.ZERO
 	var count := mini(GameState.rooms_open + 1, GameState.room_count())
 	for n in range(1, count + 1):
 		var c: Array = GameState.room_data(n)["reef_cell"]
-		sum += grid.cell_to_world(Vector2i(int(c[0]), int(c[1]))) + Vector3(1, 0, 1)
+		sum += grid.reef_center(Vector2i(int(c[0]), int(c[1])))
 	var shots := [
 		["general", sum / count, 46.0],
 		["arrecife", reef0, 13.0],
@@ -69,7 +69,7 @@ func _run() -> void:
 		shots = [shots[0]]
 		for n: int in _close:
 			var c: Array = GameState.room_data(n)["reef_cell"]
-			shots.append(["sala%d" % n, grid.cell_to_world(Vector2i(int(c[0]), int(c[1]))) + Vector3(1, 0, 1), 11.0])
+			shots.append(["sala%d" % n, grid.reef_center(Vector2i(int(c[0]), int(c[1]))), 11.0])
 	var fps: Array[String] = []
 	for shot: Array in shots:
 		cam.size = shot[2]

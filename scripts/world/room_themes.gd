@@ -12,6 +12,7 @@ const LowPoly = preload("res://scripts/world/lowpoly.gd")
 const Palette = preload("res://scripts/world/palette.gd")
 const ANIM_SHADER = preload("res://assets/shaders/prop_anim.gdshader")
 const Diorama = preload("res://scripts/world/diorama.gd")
+const Station = preload("res://scripts/world/station.gd")
 
 const WHITE := Color("#EEF3F5")
 const WOOD := Color("#8A6A4F")
@@ -92,14 +93,15 @@ static func build(room: int, center: Vector3, top: float, props: LowPoly, glow: 
 
 # ---------------------------------------------------------------- utilidades
 
-## Punto sobre la roca (x, z relativos al centro; y sobre la cara de arriba).
+## Punto sobre la roca (x a lo ancho, z hacia la cámara, relativos al centro de la sala en la
+## Estación Abisal; y sobre la cara de arriba de la roca).
 static func _at(ctx: Dictionary, x: float, z: float, y: float = 0.0) -> Vector3:
-	return (ctx["c"] as Vector3) + Vector3(x, float(ctx["top"]) + y, z)
+	return (ctx["c"] as Vector3) + Station.basis() * Vector3(x, float(ctx["top"]) + y, z)
 
 
-## Punto relativo a la cúpula (y desde la arena).
+## Punto relativo a la cúpula (y desde el suelo de la sala).
 static func _dome_at(ctx: Dictionary, x: float, y: float, z: float) -> Vector3:
-	return (ctx["c"] as Vector3) + Vector3(x, y, z)
+	return (ctx["c"] as Vector3) + Station.basis() * Vector3(x, y, z)
 
 
 ## Lámina fina que tiñe la cara de arriba de la roca (arena clara, roca oscura...).
@@ -148,8 +150,8 @@ static func _anim(ctx: Dictionary, lp: LowPoly, pivot: Vector3, params: Dictiona
 
 
 ## Cartel luminoso (marco + panel que brilla).
-static func _sign(ctx: Dictionary, pos: Vector3, size: Vector2, col: Color, rot: float = 0.0) -> void:
-	var b := Basis(Vector3.UP, rot)
+static func _sign(ctx: Dictionary, pos: Vector3, size: Vector2, col: Color) -> void:
+	var b := Station.basis()
 	(ctx["p"] as LowPoly).box(pos, Vector3(size.x + 0.08, size.y + 0.08, 0.06), DARK, b)
 	(ctx["g"] as LowPoly).box(pos + b * Vector3(0, 0, 0.035), Vector3(size.x, size.y, 0.02), col, b)
 
@@ -160,21 +162,20 @@ static func _sign(ctx: Dictionary, pos: Vector3, size: Vector2, col: Color, rot:
 static func _entrance(ctx: Dictionary) -> void:
 	var lp: LowPoly = ctx["p"]
 	var a: Color = ctx["a"]
-	var rot := deg_to_rad(-45.0)
-	var b := Basis(Vector3.UP, rot)
-	var front := _dome_at(ctx, 1.75, 0.0, 1.75)
+	var b := Station.basis()
+	var front := _dome_at(ctx, 0.0, 0.0, 2.5)  # delante, hacia la cámara
 	for side in [-1.0, 1.0]:
 		var foot := front + b * Vector3(side * 0.75, 0, 0)
 		lp.cylinder(foot, foot + Vector3(0, 1.3, 0), 0.12, 0.1, Palette.METAL, 6)
 	lp.box(front + Vector3(0, 1.38, 0), Vector3(1.8, 0.18, 0.18), Palette.METAL, b)
-	_sign(ctx, front + Vector3(0, 1.62, 0), Vector2(1.2, 0.3), a, rot)
+	_sign(ctx, front + Vector3(0, 1.62, 0), Vector2(1.2, 0.3), a)
 	# Taquilla y bancos sobre la roca
-	lp.box(_at(ctx, -1.2, -1.85, 0.22), Vector3(0.5, 0.44, 0.34), Color("#B5503C"))
-	lp.box(_at(ctx, -1.2, -1.85, 0.47), Vector3(0.6, 0.06, 0.42), a.darkened(0.2))
-	(ctx["g"] as LowPoly).box(_at(ctx, -1.2, -1.67, 0.3), Vector3(0.3, 0.14, 0.02), a)
+	lp.box(_at(ctx, -1.2, -1.85, 0.22), Vector3(0.5, 0.44, 0.34), Color("#B5503C"), Station.basis())
+	lp.box(_at(ctx, -1.2, -1.85, 0.47), Vector3(0.6, 0.06, 0.42), a.darkened(0.2), Station.basis())
+	(ctx["g"] as LowPoly).box(_at(ctx, -1.2, -1.67, 0.3), Vector3(0.3, 0.14, 0.02), a, Station.basis())
 	for x in [0.2, 1.1]:
-		lp.box(_at(ctx, x, -1.85, 0.12), Vector3(0.6, 0.06, 0.18), WOOD)
-		lp.box(_at(ctx, x, -1.93, 0.22), Vector3(0.6, 0.18, 0.04), WOOD.darkened(0.1))
+		lp.box(_at(ctx, x, -1.85, 0.12), Vector3(0.6, 0.06, 0.18), WOOD, Station.basis())
+		lp.box(_at(ctx, x, -1.93, 0.22), Vector3(0.6, 0.18, 0.04), WOOD.darkened(0.1), Station.basis())
 	_person(lp, _at(ctx, 0.0, -1.7), Color("#3FA9FF"))
 	_person(lp, _at(ctx, 0.35, -1.75), Color("#FF6FA8"), 0.8)
 
@@ -234,7 +235,7 @@ static func _tunnel(ctx: Dictionary) -> void:
 static func _lab(ctx: Dictionary) -> void:
 	var lp: LowPoly = ctx["p"]
 	for x in [-1.0, 0.3]:
-		lp.box(_at(ctx, x, -1.82, 0.2), Vector3(0.8, 0.06, 0.36), WHITE)
+		lp.box(_at(ctx, x, -1.82, 0.2), Vector3(0.8, 0.06, 0.36), WHITE, Station.basis())
 		for leg in [-0.34, 0.34]:
 			lp.cylinder(_at(ctx, x + leg, -1.82, 0.0), _at(ctx, x + leg, -1.82, 0.18), 0.025, 0.025, Palette.METAL, 4)
 		# microscopio
@@ -244,8 +245,8 @@ static func _lab(ctx: Dictionary) -> void:
 		(ctx["g"] as LowPoly).cylinder(_at(ctx, x + 0.2, -1.82, 0.23), _at(ctx, x + 0.2, -1.82, 0.4), 0.09, 0.09, Color("#4FE3B0"), 6)
 	_person(lp, _at(ctx, -0.35, -1.6), WHITE, 1.0)  # bata blanca
 	# pizarra
-	lp.box(_at(ctx, 1.35, -1.85, 0.45), Vector3(0.7, 0.5, 0.04), Color("#2F5D46"))
-	lp.box(_at(ctx, 1.35, -1.83, 0.45), Vector3(0.5, 0.02, 0.01), WHITE)
+	lp.box(_at(ctx, 1.35, -1.85, 0.45), Vector3(0.7, 0.5, 0.04), Color("#2F5D46"), Station.basis())
+	lp.box(_at(ctx, 1.35, -1.83, 0.45), Vector3(0.5, 0.02, 0.01), WHITE, Station.basis())
 	# antena parabólica en el tejado
 	var roof := _dome_at(ctx, 0, 2.45, 0)
 	lp.cylinder(roof, roof + Vector3(0, 0.55, 0), 0.04, 0.04, Palette.METAL, 4)
@@ -287,13 +288,13 @@ static func _nursery(ctx: Dictionary) -> void:
 	var glow: LowPoly = ctx["g"]
 	for row in 2:
 		var z := -1.68 - row * 0.28
-		lp.box(_at(ctx, 0, z, 0.16), Vector3(2.6, 0.06, 0.22), WHITE.darkened(0.25))
+		lp.box(_at(ctx, 0, z, 0.16), Vector3(2.6, 0.06, 0.22), WHITE.darkened(0.25), Station.basis())
 		for i in 9:
 			var x := -1.2 + i * 0.3
 			lp.cylinder(_at(ctx, x, z, 0.19), _at(ctx, x, z, 0.3), 0.03, 0.0, Palette.CORAL_TIERS[(i + row) % 3], 4)
 	# Barras de luz de cultivo violeta y su resplandor
 	for row in 2:
-		glow.box(_at(ctx, 0, -1.68 - row * 0.28, 0.8), Vector3(2.4, 0.05, 0.08), Color("#C9A2FF"))
+		glow.box(_at(ctx, 0, -1.68 - row * 0.28, 0.8), Vector3(2.4, 0.05, 0.08), Color("#C9A2FF"), Station.basis())
 	for x in [-1.2, 1.2]:
 		lp.cylinder(_at(ctx, x, -1.82), _at(ctx, x, -1.82, 0.82), 0.025, 0.025, Palette.METAL, 4)
 	glow.sphere(_dome_at(ctx, 0, 2.2, 0), Vector3(0.5, 0.1, 0.5), Color("#B07CFF"), 8, 2)
@@ -313,7 +314,7 @@ static func _jellies(ctx: Dictionary) -> void:
 		# columna de agua (brillo tenue) y medusas
 		(ctx["g"] as LowPoly).cylinder(base + Vector3(0, 0.14, 0), base + Vector3(0, 0.18, 0), 0.26, 0.26, Color("#3A3F8F"), 8)
 		for k in 3:
-			var p := Vector3(s.x + (k - 1) * 0.07, float(ctx["top"]) + 0.5 + k * 0.48, s.y)
+			var p := _at(ctx, s.x + (k - 1) * 0.07, s.y, 0.5 + k * 0.48) - (ctx["c"] as Vector3)
 			jellies.sphere(p, Vector3(0.13, 0.09, 0.13), cols[(i + k) % 3], 6, 2)
 			for t in 3:
 				var a := TAU * t / 3.0
@@ -349,7 +350,7 @@ static func _tidal(ctx: Dictionary) -> void:
 	var glow: LowPoly = ctx["g"]
 	for x in [-1.0, 0.0, 1.0]:
 		glow.box(_at(ctx, x, -1.85, 0.4), Vector3(0.04, 0.5, 0.04), Color("#FFC47A"), Basis(Vector3.BACK, 0.4 * x))
-		lp.box(_at(ctx, x, -1.85, 0.08), Vector3(0.3, 0.16, 0.3), DARK)
+		lp.box(_at(ctx, x, -1.85, 0.08), Vector3(0.3, 0.16, 0.3), DARK, Station.basis())
 
 
 ## 9. Cueva de pulpos: roca en forma de cueva sobre la cúpula y un pulpo que asoma y cambia de color.
@@ -401,12 +402,12 @@ static func _shop(ctx: Dictionary) -> void:
 	var a: Color = ctx["a"]
 	var plush := [Color("#FF6FA8"), Color("#FFD23F"), Color("#3FA9FF"), Color("#8BE05F"), Color("#FF8A2A")]
 	for x in [-0.9, 0.5]:
-		lp.box(_at(ctx, x, -1.88, 0.4), Vector3(1.0, 0.8, 0.12), WOOD)
+		lp.box(_at(ctx, x, -1.88, 0.4), Vector3(1.0, 0.8, 0.12), WOOD, Station.basis())
 		for shelf in 3:
-			lp.box(_at(ctx, x, -1.8, 0.12 + shelf * 0.26), Vector3(1.0, 0.04, 0.2), WOOD.lightened(0.15))
+			lp.box(_at(ctx, x, -1.8, 0.12 + shelf * 0.26), Vector3(1.0, 0.04, 0.2), WOOD.lightened(0.15), Station.basis())
 			for i in 4:
 				lp.sphere(_at(ctx, x - 0.36 + i * 0.24, -1.78, 0.2 + shelf * 0.26), Vector3.ONE * 0.08, plush[(i + shelf) % 5], 5, 2)
-	_sign(ctx, _dome_at(ctx, -1.2, 2.25, -1.2), Vector2(1.0, 0.32), a, deg_to_rad(-45.0))
+	_sign(ctx, _dome_at(ctx, 0.0, 2.1, -1.4), Vector2(1.0, 0.32), a)
 	# Toldo a rayas en el tejado
 	var roof := _dome_at(ctx, 0, 2.3, 0)
 	for k in 8:
@@ -451,7 +452,7 @@ static func _abyss(ctx: Dictionary) -> void:
 	a2.rotation.y = deg_to_rad(40.0)
 	# Grietas oscuras en la roca
 	for k in 5:
-		lp.box(_at(ctx, -1.6 + k * 0.8, -1.9, 0.02), Vector3(0.5, 0.03, 0.08), Color("#0E1418"), Basis(Vector3.UP, k * 0.7))
+		lp.box(_at(ctx, -1.6 + k * 0.8, -1.9, 0.02), Vector3(0.5, 0.03, 0.08), Color("#0E1418"), Station.basis() * Basis(Vector3.UP, k * 0.7))
 
 
 ## 13. Centro de buceo: muelle, trajes colgados, botellas y buzos entrando y saliendo.
@@ -465,9 +466,9 @@ static func _dive_center(ctx: Dictionary) -> void:
 	for p in [Vector2(-1.5, -1.0), Vector2(-1.0, -1.5), Vector2(-2.2, -1.7), Vector2(-1.7, -2.2)]:
 		lp.cylinder(_dome_at(ctx, p.x, 0.0, p.y), _dome_at(ctx, p.x, 0.45, p.y), 0.05, 0.05, WOOD.darkened(0.3), 5)
 	# Perchero con trajes amarillos y botellas
-	lp.box(_at(ctx, 0.6, -1.9, 0.75), Vector3(1.4, 0.04, 0.04), Palette.METAL)
+	lp.box(_at(ctx, 0.6, -1.9, 0.75), Vector3(1.4, 0.04, 0.04), Palette.METAL, Station.basis())
 	for i in 4:
-		lp.box(_at(ctx, 0.1 + i * 0.32, -1.9, 0.48), Vector3(0.2, 0.46, 0.06), a if i % 2 == 0 else Color("#2A2F35"))
+		lp.box(_at(ctx, 0.1 + i * 0.32, -1.9, 0.48), Vector3(0.2, 0.46, 0.06), a if i % 2 == 0 else Color("#2A2F35"), Station.basis())
 	for i in 3:
 		lp.cylinder(_at(ctx, -0.8 + i * 0.2, -1.85), _at(ctx, -0.8 + i * 0.2, -1.85, 0.45), 0.08, 0.08, Color("#FF4A3D") if i == 1 else a, 6)
 	# Buzos que suben y bajan (entran y salen por la escotilla)
@@ -495,11 +496,11 @@ static func _hotel(ctx: Dictionary) -> void:
 			glow.sphere(roof + Vector3(cos(ang) * r, y + 0.25, sin(ang) * r), Vector3(0.09, 0.09, 0.09), Color("#FFD9A0"), 6, 2)
 	lp.sphere(roof + Vector3(0, 1.15, 0), Vector3(0.5, 0.25, 0.5), a, 8, 3)
 	# Recepción con mostrador y una cama de muestra
-	lp.box(_at(ctx, -1.1, -1.82, 0.2), Vector3(0.9, 0.4, 0.3), WOOD)
-	lp.box(_at(ctx, -1.1, -1.82, 0.42), Vector3(1.0, 0.04, 0.36), a)
-	lp.box(_at(ctx, 0.8, -1.8, 0.12), Vector3(0.8, 0.18, 0.5), WHITE)
-	lp.box(_at(ctx, 0.8, -1.8, 0.24), Vector3(0.6, 0.06, 0.46), Color("#3FA9FF"))
-	lp.box(_at(ctx, 0.48, -1.8, 0.27), Vector3(0.14, 0.08, 0.36), WHITE.lightened(0.1))
+	lp.box(_at(ctx, -1.1, -1.82, 0.2), Vector3(0.9, 0.4, 0.3), WOOD, Station.basis())
+	lp.box(_at(ctx, -1.1, -1.82, 0.42), Vector3(1.0, 0.04, 0.36), a, Station.basis())
+	lp.box(_at(ctx, 0.8, -1.8, 0.12), Vector3(0.8, 0.18, 0.5), WHITE, Station.basis())
+	lp.box(_at(ctx, 0.8, -1.8, 0.24), Vector3(0.6, 0.06, 0.46), Color("#3FA9FF"), Station.basis())
+	lp.box(_at(ctx, 0.48, -1.8, 0.27), Vector3(0.14, 0.08, 0.36), WHITE.lightened(0.1), Station.basis())
 	_person(lp, _at(ctx, -0.4, -1.65), Color("#B5503C"), 1.0, Color("#B5503C"))  # botones
 
 
@@ -518,8 +519,8 @@ static func _whales(ctx: Dictionary) -> void:
 	_anim(ctx, whale, _dome_at(ctx, 0, 4.2, 0), {"spin_speed": -0.09})
 	# Plataforma de observación con bancos y prismáticos
 	for x in [-0.9, 0.4]:
-		lp.box(_at(ctx, x, -1.85, 0.12), Vector3(0.7, 0.06, 0.18), WOOD)
+		lp.box(_at(ctx, x, -1.85, 0.12), Vector3(0.7, 0.06, 0.18), WOOD, Station.basis())
 	lp.cylinder(_at(ctx, 1.4, -1.8), _at(ctx, 1.4, -1.8, 0.45), 0.03, 0.03, Palette.METAL, 4)
-	lp.box(_at(ctx, 1.4, -1.8, 0.5), Vector3(0.2, 0.1, 0.12), DARK)
+	lp.box(_at(ctx, 1.4, -1.8, 0.5), Vector3(0.2, 0.1, 0.12), DARK, Station.basis())
 	_person(lp, _at(ctx, -0.6, -1.65), Color("#5FA8FF"))
 	_person(lp, _at(ctx, 0.0, -1.7), Color("#FFD23F"), 0.8, Color("#FFD23F"))

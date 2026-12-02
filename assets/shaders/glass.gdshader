@@ -3,7 +3,7 @@ shader_type spatial;
 // ghost = 1: silueta de la siguiente sala (turquesa, con un brillo que recorre la cúpula).
 render_mode blend_mix, depth_draw_never, cull_back, shadows_disabled;
 
-uniform vec3 tint : source_color = vec3(0.6, 0.9, 1.0);
+uniform vec3 tint : source_color = vec3(0.624, 0.953, 0.918);  // #9FF3EA (ARTE.md §2)
 uniform float base_alpha = 0.05;
 uniform float rim_alpha = 0.62;
 uniform float ghost = 0.0;

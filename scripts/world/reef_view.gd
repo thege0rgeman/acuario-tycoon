@@ -12,6 +12,7 @@ const CORAL_SHADER = preload("res://assets/shaders/coral.gdshader")
 const CORAL_MM_SHADER = preload("res://assets/shaders/coral_mm.gdshader")
 const GLASS_SHADER = preload("res://assets/shaders/glass.gdshader")
 const Diorama = preload("res://scripts/world/diorama.gd")
+const Palette = preload("res://scripts/world/palette.gd")
 
 const FOOTPRINT := 0.85        # parte del ancho de la ranura que ocupa el coral
 const GROW_SPEED := 6.0        # rapidez con la que el coral alcanza su tamaño
@@ -216,7 +217,7 @@ func _sync_layout() -> void:
 		var n := int(counts.get(tier, 0))
 		if n > 0 and mm.mesh == null:
 			var id := _coral_of_tier(tier)
-			mm.mesh = CoralModels.mesh_for(tier, Color.from_string(str(DataLoader.corals()[id]["color"]), Color.WHITE))
+			mm.mesh = CoralModels.mesh_for(tier, Palette.coral(tier, Color.from_string(str(DataLoader.corals()[id]["color"]), Color.WHITE)))
 		mm.instance_count = n
 	_write_transforms(true)
 

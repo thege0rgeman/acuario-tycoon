@@ -10,16 +10,17 @@ extends RefCounted
 ## Electricidad) para reconocerlo de lejos, y tantas marcas en el frente de la base como su tier.
 
 const LowPoly = preload("res://scripts/world/lowpoly.gd")
+const Palette = preload("res://scripts/world/palette.gd")
 
-const METAL := Color(0.5, 0.56, 0.6)
+const METAL := Palette.METAL
 const DARK := Color(0.22, 0.25, 0.3)
 ## Los equipos son secundarios: colores apagados (los corales destacan), salvo el detalle del recurso.
 const SIZE := 0.95
 const RESOURCE_COLORS := {
-	"light": Color(1.0, 0.8, 0.2),
-	"water": Color(0.25, 0.62, 1.0),
-	"electricity": Color(1.0, 0.5, 0.12),
-	"rest": Color(0.35, 0.85, 0.8),
+	"light": Palette.LIGHT,
+	"water": Palette.WATER,
+	"electricity": Palette.ELECTRICITY,
+	"rest": Palette.REST,
 }
 const DESATURATE := 0.55
 

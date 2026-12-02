@@ -9,6 +9,7 @@ const DataLoader = preload("res://scripts/core/data_loader.gd")
 const CoralModels = preload("res://scripts/world/coral_models.gd")
 const EquipmentModels = preload("res://scripts/world/equipment_models.gd")
 const LowPoly = preload("res://scripts/world/lowpoly.gd")
+const Palette = preload("res://scripts/world/palette.gd")
 const CORAL_SHADER = preload("res://assets/shaders/coral.gdshader")
 const SIZE := 192
 
@@ -151,7 +152,7 @@ func _build(kind: String, id: String) -> AABB:
 		var mat := ShaderMaterial.new()
 		mat.shader = CORAL_SHADER
 		var st: Array = CoralModels.style(tier)
-		parts.append([CoralModels.mesh_for(tier, Color.from_string(str(c["color"]), Color.WHITE)), mat,
+		parts.append([CoralModels.mesh_for(tier, Palette.coral(tier, Color.from_string(str(c["color"]), Color.WHITE))), mat,
 			Transform3D(Basis.from_scale(Vector3(1, h, 1)), Vector3.ZERO), {"glow": st[0], "pulse": 0.0}])
 	else:
 		var d: Dictionary = DataLoader.equipment_types()[id]

@@ -6,18 +6,19 @@ extends RefCounted
 
 const LowPoly = preload("res://scripts/world/lowpoly.gd")
 const DataLoader = preload("res://scripts/core/data_loader.gd")
+const Palette = preload("res://scripts/world/palette.gd")
 
 const DOME_RADIUS := 2.35      # m (la roca mide ~4,3 m de ancho)
 const DOME_HEIGHT := 2.45
 const ROCK_RADIUS := 2.15
-const ROCK_COLOR := Color(0.36, 0.34, 0.33)
-const MOSS_COLOR := Color(0.3, 0.45, 0.32)
-const SAND_COLOR := Color(0.62, 0.6, 0.5)
-const METAL := Color(0.5, 0.58, 0.63)
+const ROCK_COLOR := Palette.ROCK
+const MOSS_COLOR := Palette.MOSS
+const SAND_COLOR := Palette.SAND_CENTER
+const METAL := Palette.METAL
 const TUNNEL_RADIUS := 0.42
 const TUNNEL_HEIGHT := 0.75
-const PAD_COLOR := Color(0.3, 0.36, 0.4)
-const PAD_EDGE := Color(0.2, 0.62, 0.58)
+const PAD_COLOR := Color("#5C6873")  # metal en sombra (ARTE.md §2)
+const PAD_EDGE := Palette.BRASS
 
 
 ## Roca redondeada con la cara de arriba casi plana, manchas de arena y musgo, y piedras.
@@ -162,8 +163,8 @@ static func tunnel(glass: LowPoly, frame: LowPoly, a: Vector3, b: Vector3) -> vo
 		frame.cylinder(p - dir * 0.04, p + dir * 0.04, TUNNEL_RADIUS + 0.03, TUNNEL_RADIUS + 0.03, METAL.darkened(0.1), 10)
 	var side := dir.cross(Vector3.UP).normalized() * TUNNEL_RADIUS * 0.7
 	var floor_y := Vector3(0, -TUNNEL_RADIUS * 0.75, 0)
-	frame.quad(from + floor_y - side, from + floor_y + side, to + floor_y + side, to + floor_y - side, Color(0.4, 0.42, 0.45))
-	frame.quad(from + floor_y - side, to + floor_y - side, to + floor_y + side, from + floor_y + side, Color(0.4, 0.42, 0.45))
+	frame.quad(from + floor_y - side, from + floor_y + side, to + floor_y + side, to + floor_y - side, Palette.METAL.darkened(0.3))
+	frame.quad(from + floor_y - side, to + floor_y - side, to + floor_y + side, from + floor_y + side, Palette.METAL.darkened(0.3))
 	# Pilares hasta la arena en los extremos
 	for p in [from, to]:
 		frame.cylinder(Vector3(p.x, 0.0, p.z), p + floor_y, 0.06, 0.06, METAL.darkened(0.25), 5)

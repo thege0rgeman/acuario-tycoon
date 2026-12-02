@@ -3,9 +3,11 @@ shader_type spatial;
 // Cáusticas: patrón procedural barato (3 iteraciones), en coordenadas del mundo.
 
 uniform vec3 caustic_color : source_color = vec3(0.6, 0.95, 0.95);
-// Tono frío y apagado (fondo marino) sobre el color de data/config.json
-uniform vec3 sea_tint = vec3(0.4, 0.53, 0.58);
-uniform float desaturate = 0.45;
+// Paleta de ARTE.md §2: beige frío en el centro (#B9B29A) que se oscurece hacia los bordes (#4A5A5E).
+// El color por vértice solo lleva la variación de cada faceta (gris alrededor de 1).
+uniform vec3 sand_center : source_color = vec3(0.725, 0.698, 0.604);
+uniform vec3 sand_edge : source_color = vec3(0.29, 0.353, 0.369);
+uniform float play_half = 20.0;  // media anchura de la zona de juego (la pone sand_grid.gd)
 uniform float caustic_strength = 0.09;
 uniform float caustic_scale = 0.95;
 uniform float caustic_speed = 0.3;
@@ -26,10 +28,9 @@ float caustic(vec2 p, float t) {
 }
 
 void fragment() {
-	// El color por vértice viene en sRGB: se pasa a lineal.
-	vec3 col = pow(COLOR.rgb, vec3(2.2));
-	float lum = dot(col, vec3(0.3, 0.59, 0.11));
-	ALBEDO = mix(col, vec3(lum), desaturate) * sea_tint;
+	float shade = COLOR.r;  // variación por faceta
+	float t = smoothstep(0.45, 1.3, length(world_pos.xz) / play_half);
+	ALBEDO = mix(sand_center, sand_edge, t) * shade;
 	ROUGHNESS = 1.0;
 	vec2 p = world_pos.xz * caustic_scale;
 	float c = caustic(p * 2.2, TIME * caustic_speed);

@@ -17,7 +17,7 @@ shader = ExtResource("11_vig")
 
 [sub_resource type="Environment" id="Environment_sea"]
 background_mode = 1
-background_color = Color(0.02, 0.09, 0.12, 1)
+background_color = Color(0.0235, 0.1255, 0.1804, 1)
 ambient_light_source = 2
 ambient_light_color = Color(0.36, 0.54, 0.66, 1)
 ambient_light_energy = 0.36
@@ -28,7 +28,7 @@ glow_bloom = 0.05
 glow_hdr_threshold = 0.9
 fog_enabled = true
 fog_mode = 1
-fog_light_color = Color(0.03, 0.11, 0.19, 1)
+fog_light_color = Color(0.0235, 0.1255, 0.1804, 1)
 fog_density = 1.0
 fog_sky_affect = 0.0
 fog_depth_curve = 1.3

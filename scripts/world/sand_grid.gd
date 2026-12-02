@@ -97,15 +97,16 @@ func _build_sand(jitter: float, color: Color) -> MeshInstance3D:
 			var d: Vector3 = pts[iz + 1][ix]
 			var center := (a + c) / 2.0
 			var out := maxf(absf(center.x) - size.x / 2.0, absf(center.z) - size.y / 2.0)
-			var shade := 1.0 + rng.randf_range(-0.035, 0.035)
-			var col := color * shade
+			# Solo la variación de la faceta: el color lo pone la paleta en sand.gdshader (ARTE.md §2).
+			var shade := 1.0 + rng.randf_range(-0.04, 0.04)
 			if out > 0.0:
-				col = col.lerp(Color(0.32, 0.36, 0.38), clampf(out / border, 0.0, 1.0) * 0.6)
-			col.a = 1.0
+				shade *= 1.0 - clampf(out / border, 0.0, 1.0) * 0.25
+			var col := Color(shade, shade, shade, 1.0)
 			lp.tri_facing(a, b, c, col)
 			lp.tri_facing(a, c, d, col)
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://assets/shaders/sand.gdshader")
+	mat.set_shader_parameter("play_half", maxf(size.x, size.y) / 2.0)
 	var mi := MeshInstance3D.new()
 	mi.name = "Sand"
 	mi.mesh = lp.commit()

@@ -45,7 +45,7 @@ func _room_card(n: int) -> Control:
 	var status := UI.label("Abierta" if is_open else ("Siguiente" if is_next else "Bloqueada"), &"", UI.COLOR_ACCENT if is_open else (UI.COLOR_MONEY if is_next else UI.COLOR_DIM))
 	head.add_child(status)
 	box.add_child(head)
-	box.add_child(UI.label("Desbloquea: %s" % room.get("unlocks_text", ""), &"DimLabel", UI.COLOR_DIM, true))
+	box.add_child(UI.label("Desbloquea: %s" % UI.player_text(str(room.get("unlocks_text", ""))), &"DimLabel", UI.COLOR_DIM, true))
 	if n == 1 or is_open:
 		return card
 

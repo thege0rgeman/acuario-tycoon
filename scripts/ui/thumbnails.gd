@@ -1,5 +1,6 @@
 extends Node
-## Miniaturas renderizadas de corales y equipos para los paneles (CONSTRUIR, INSTALACIONES).
+## Miniaturas renderizadas de corales y equipos para los paneles (CONSTRUIR, INSTALACIONES), y
+## retratos chibi del personal ("staff", id = rol: su buzo con el traje del color del rol).
 ## Cada modelo se dibuja una sola vez en un SubViewport aparte (mundo propio, fondo
 ## transparente) y se guarda como textura. Uso desde la UI:
 ##   row.add_child(Thumbnails.rect(self, "coral", coral_id, 110.0))
@@ -11,6 +12,7 @@ const EquipmentModels = preload("res://scripts/world/equipment_models.gd")
 const LowPoly = preload("res://scripts/world/lowpoly.gd")
 const Palette = preload("res://scripts/world/palette.gd")
 const CORAL_SHADER = preload("res://assets/shaders/coral.gdshader")
+const StaffView = preload("res://scripts/world/staff_view.gd")
 const SIZE := 192
 
 var _viewport: SubViewport
@@ -134,9 +136,9 @@ func _next() -> void:
 			continue  # sin GPU (p. ej. headless): se quedan sin miniatura
 		var tex := ImageTexture.create_from_image(img)
 		_cache[key] = tex
-		for r: TextureRect in _waiting.get(key, []):
-			if is_instance_valid(r):
-				r.texture = tex
+		for r in _waiting.get(key, []):
+			if is_instance_valid(r):  # el panel pudo rehacerse mientras tanto
+				(r as TextureRect).texture = tex
 		_waiting.erase(key)
 	_busy = false
 
@@ -144,6 +146,17 @@ func _next() -> void:
 ## Coloca el modelo y devuelve su caja (para encuadrarlo).
 func _build(kind: String, id: String) -> AABB:
 	var parts: Array = []  # [mesh, material, transform, instance_params]
+	if kind == "staff":
+		var role: Dictionary = DataLoader.staff_roles().get(id, {})
+		var mesh := StaffView.diver_mesh(Color.from_string(str(role.get("color", "#ffffff")), Color.WHITE), true)
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = LowPoly.vertex_color_material(0.6)
+		mi.rotation_degrees = Vector3(0, -20, 0)
+		_pivot.add_child(mi)
+		# Retrato: de la cintura para arriba
+		var full := mesh.get_aabb()
+		return AABB(Vector3(full.position.x, 0.5, full.position.z), Vector3(full.size.x, full.end.y - 0.5, full.size.z))
 	if kind == "coral":
 		var c: Dictionary = DataLoader.corals()[id]
 		var tier := int(c["tier"])

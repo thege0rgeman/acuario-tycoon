@@ -33,6 +33,29 @@ static func fmt(v: float) -> String:
 	return prefix + dec(x) + " " + suffixes[i]
 
 
+## Corto, para la barra superior: sin decimales a partir de 10 y sin espacio ("196K", "2,5M", "7,5").
+static func fmt_short(v: float) -> String:
+	var suffixes := ["", "K", "M", "B", "T"]
+	var i := 0
+	var x := absf(v)
+	while x >= 999.5 and i < suffixes.size() - 1:
+		x /= 1000.0
+		i += 1
+	var prefix := "-" if v < 0 else ""
+	var num := str(int(round(x))) if x >= 10.0 or absf(x - roundf(x)) < 0.05 else dec(x)
+	return prefix + num + suffixes[i]
+
+
+## Texto de los datos listo para el jugador: quita las notas técnicas entre paréntesis
+## ("(Fase 4b)", "(investigación en la Fase 4b)", "§17"...).
+static func player_text(t: String) -> String:
+	var re := RegEx.new()
+	re.compile("\\s*\\([^)]*(Fase|§|ECONOMIA|PROPUESTA)[^)]*\\)")
+	var out := re.sub(t, "", true)
+	re.compile("\\s*(Fase \\w+|§\\s*\\d+)")
+	return re.sub(out, "", true).strip_edges()
+
+
 ## Número con un decimal y coma: 2.45 -> "2,5".
 static func dec(x: float, decimals: int = 1) -> String:
 	return (("%." + str(decimals) + "f") % x).replace(".", ",")

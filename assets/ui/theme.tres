@@ -62,16 +62,16 @@ corner_radius_bottom_left = 22
 
 [sub_resource type="StyleBoxFlat" id="tab_normal"]
 content_margin_left = 8.0
-content_margin_top = 20.0
+content_margin_top = 10.0
 content_margin_right = 8.0
-content_margin_bottom = 20.0
+content_margin_bottom = 10.0
 bg_color = Color(0.0431, 0.1176, 0.1765, 1)
 
 [sub_resource type="StyleBoxFlat" id="tab_pressed"]
 content_margin_left = 8.0
-content_margin_top = 20.0
+content_margin_top = 10.0
 content_margin_right = 8.0
-content_margin_bottom = 20.0
+content_margin_bottom = 10.0
 bg_color = Color(0.0706, 0.1882, 0.2902, 1)
 border_width_top = 6
 border_color = Color(0.2471, 0.8784, 0.7725, 1)
@@ -97,25 +97,25 @@ corner_radius_bottom_right = 24
 corner_radius_bottom_left = 24
 
 [sub_resource type="StyleBoxFlat" id="top_bar"]
-content_margin_left = 36.0
-content_margin_top = 90.0
-content_margin_right = 36.0
-content_margin_bottom = 24.0
+content_margin_left = 28.0
+content_margin_top = 70.0
+content_margin_right = 28.0
+content_margin_bottom = 14.0
 bg_color = Color(0.0706, 0.1882, 0.2902, 0.94)
 corner_radius_bottom_right = 32
 corner_radius_bottom_left = 32
 
 [sub_resource type="StyleBoxFlat" id="bar_panel"]
 content_margin_left = 32.0
-content_margin_top = 20.0
+content_margin_top = 10.0
 content_margin_right = 32.0
-content_margin_bottom = 20.0
+content_margin_bottom = 10.0
 bg_color = Color(0.0706, 0.1882, 0.2902, 0.97)
 corner_radius_top_left = 28
 corner_radius_top_right = 28
 
 [sub_resource type="StyleBoxFlat" id="tab_bar"]
-content_margin_bottom = 40.0
+content_margin_bottom = 28.0
 bg_color = Color(0.0431, 0.1176, 0.1765, 1)
 
 [sub_resource type="StyleBoxFlat" id="progress_bg"]
@@ -157,7 +157,7 @@ SecondaryButton/styles/normal = SubResource("secondary_normal")
 SecondaryButton/styles/hover = SubResource("secondary_normal")
 SecondaryButton/styles/pressed = SubResource("secondary_normal")
 TabButton/base_type = &"Button"
-TabButton/font_sizes/font_size = 32
+TabButton/font_sizes/font_size = 26
 TabButton/colors/font_color = Color(0.56, 0.69, 0.77, 1)
 TabButton/colors/font_hover_color = Color(0.56, 0.69, 0.77, 1)
 TabButton/colors/font_pressed_color = Color(0.2471, 0.8784, 0.7725, 1)

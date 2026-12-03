@@ -122,11 +122,17 @@ func _target(e: Dictionary) -> Vector3:
 ## botella amarilla a la espalda, cinturón y aletas.
 func _diver_mesh(color: Color) -> ArrayMesh:
 	var key := color.to_html()
-	if _meshes.has(key):
-		return _meshes[key]
+	if not _meshes.has(key):
+		_meshes[key] = diver_mesh(color)
+	return _meshes[key]
+
+
+## Malla del buzo. `chibi`: cabeza (casco) grande, para los retratos del panel de personal.
+static func diver_mesh(color: Color, chibi: bool = false) -> ArrayMesh:
 	var lp := LowPoly.new()
 	var suit := color
 	var dark := color.darkened(0.35)
+	var hs := 1.55 if chibi else 1.0  # tamaño del casco
 	# Piernas y aletas
 	for side in [-1.0, 1.0]:
 		lp.cylinder(Vector3(side * 0.09, 0.05, 0), Vector3(side * 0.09, 0.38, 0), 0.06, 0.08, dark, 5)
@@ -139,10 +145,14 @@ func _diver_mesh(color: Color) -> ArrayMesh:
 		lp.cylinder(Vector3(side * 0.18, 0.68, 0), Vector3(side * 0.24, 0.45, 0.06), 0.05, 0.04, suit.darkened(0.1), 5)
 	# Botella
 	lp.cylinder(Vector3(0, 0.42, -0.17), Vector3(0, 0.78, -0.17), 0.08, 0.08, Color(1.0, 0.82, 0.2), 6)
-	# Casco de latón con visera
-	lp.sphere(Vector3(0, 0.88, 0), Vector3(0.16, 0.15, 0.16), BRASS, 8, 4)
-	lp.sphere(Vector3(0, 0.88, 0.12), Vector3(0.09, 0.08, 0.05), VISOR, 6, 3)
-	lp.cylinder(Vector3(0, 0.74, 0), Vector3(0, 0.78, 0), 0.15, 0.15, BRASS.darkened(0.2), 8)
-	var mesh := lp.commit()
-	_meshes[key] = mesh
-	return mesh
+	# Casco de latón con visera (y, en el retrato, una franja del color del rol)
+	var hc := Vector3(0, 0.74 + 0.14 * hs, 0)
+	lp.sphere(hc, Vector3(0.16, 0.15, 0.16) * hs, BRASS, 8 if not chibi else 12, 4 if not chibi else 6)
+	lp.sphere(hc + Vector3(0, 0, 0.12 * hs), Vector3(0.09, 0.08, 0.05) * hs, VISOR, 6 if not chibi else 10, 3 if not chibi else 5)
+	lp.cylinder(Vector3(0, 0.74, 0), Vector3(0, 0.78, 0), 0.15 * (1.0 + (hs - 1.0) * 0.5), 0.15 * (1.0 + (hs - 1.0) * 0.5), BRASS.darkened(0.2), 8)
+	if chibi:
+		lp.cylinder(hc + Vector3(0, 0.1 * hs, 0), hc + Vector3(0, 0.14 * hs, 0), 0.135 * hs, 0.11 * hs, suit, 12)
+		# Ojos detrás de la visera
+		for side in [-1.0, 1.0]:
+			lp.sphere(hc + Vector3(side * 0.035 * hs, 0.01, 0.15 * hs), Vector3.ONE * 0.016 * hs, Color(0.05, 0.05, 0.08), 5, 2)
+	return lp.commit()

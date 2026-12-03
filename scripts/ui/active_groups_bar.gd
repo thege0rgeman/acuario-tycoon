@@ -30,13 +30,13 @@ func _ready() -> void:
 	_summary = UI.label("", &"")
 	_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_summary.clip_text = true
-	_summary.add_theme_font_size_override("font_size", 34)
+	_summary.add_theme_font_size_override("font_size", 28)
 	_summary.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_chevron = UI.label("▾", &"", UI.COLOR_ACCENT)
 	_chevron.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_child(_summary)
 	line.add_child(_chevron)
-	_summary_bar = _bar(10.0)
+	_summary_bar = _bar(6.0)
 	_summary_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_child(line)
 	head.add_child(_summary_bar)

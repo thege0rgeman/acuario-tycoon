@@ -56,10 +56,32 @@ func _ready() -> void:
 	juice.name = "Juice"
 	add_child(juice)
 	juice.setup(sand_grid, reef_view, equipment_view)
+	# Calidad gráfica (ARTE.md §9): sombras y partículas; la primera vez se elige sola según los FPS
+	($Sun as DirectionalLight3D).shadow_enabled = ($Sun as DirectionalLight3D).shadow_enabled and Graphics.shadows_enabled()
+	Graphics.apply_particles(self)
+	if not Graphics.has_choice():
+		_pick_quality.call_deferred()
 	hud.coral_selected.connect(start_placing_coral)
 	hud.equipment_selected.connect(start_placing_equipment)
 	hud.move_requested.connect(start_moving_equipment)
 	hud.placement_cancelled.connect(stop_mode)
+
+
+## Primer arranque: mide los FPS unos segundos (con la calidad media) y elige la calidad. Si no es
+## la media, vuelve a montar el mundo con la elegida.
+func _pick_quality() -> void:
+	await get_tree().create_timer(1.5).timeout  # que pase la carga
+	var frames := 0
+	var t0 := Time.get_ticks_usec()
+	while Time.get_ticks_usec() - t0 < 4000000:
+		await get_tree().process_frame
+		frames += 1
+	var fps := frames / ((Time.get_ticks_usec() - t0) / 1000000.0)
+	var chosen := Graphics.level_for_fps(fps)
+	var before := Graphics.level()
+	Graphics.set_level(chosen)
+	if chosen != before:
+		get_tree().reload_current_scene()
 
 
 func start_placing_coral(coral_id: String) -> void:

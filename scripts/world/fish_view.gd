@@ -16,7 +16,7 @@ const FISH_PER_CORAL := 2.8
 const REFRESH_SECONDS := 4.0   # la salud cambia despacio: se recalcula cada pocos segundos
 const FISH_SIZE := 1.04        # pequeños: nadan entre los corales sin taparlos
 const WILD_SCHOOL := 9         # peces de cada banco "salvaje" que nada entre las cúpulas
-const LOD_SIZE := 16.0         # igual que los corales (reef_view.gd)
+const Graphics = preload("res://scripts/world/graphics.gd")  # umbral del LOD según la calidad
 const NEAR_KEY := 1000         # claves de las MultiMesh detalladas: 1000 + sala*10 + tier
 
 ## Especie por tier (ARTE.md §5d): tamaño, forma del cuerpo, colores y dibujo propios.
@@ -99,7 +99,7 @@ func _update_lod() -> void:
 	if cam == null or grid == null:
 		return
 	var near := {}
-	if cam.size < LOD_SIZE:
+	if cam.size < Graphics.lod_size():  # según la calidad gráfica (graphics.gd)
 		var focus: Vector3 = cam.get("focus") if cam.get("focus") != null else Vector3.ZERO
 		var reach := cam.size * 0.3  # solo la sala del centro (y alguna pegada)
 		for r in GameState.reefs.size():
@@ -138,7 +138,7 @@ func _rebuild() -> void:
 			var tier := clampi(best_tier - (r / 2) % 3, 1, best_tier)
 			groups.append([tier, r, WILD_SCHOOL, true])
 			total += WILD_SCHOOL
-	var factor := minf(1.0, float(MAX_FISH) / maxf(1.0, total))
+	var factor := minf(1.0, float(MAX_FISH) / maxf(1.0, total)) * Graphics.fish_ratio()  # menos peces en calidad baja/media
 	var per_key := {}
 	for g: Array in groups:
 		g[2] = maxi(1, int(round(g[2] * factor)))

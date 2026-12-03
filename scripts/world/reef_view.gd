@@ -44,7 +44,7 @@ var _rng := RandomNumberGenerator.new()
 ## pocas mallas para toda la Estación (menos llamadas de dibujo).
 var isolated_room := -1
 ## Nivel de detalle de los corales (LOD): con todo detalle de cerca y simples desde la vista general.
-const LOD_SIZE := 16.0             # tamaño de la cámara ortográfica por debajo del cual se ve el detalle
+const Graphics = preload("res://scripts/world/graphics.gd")  # umbral del LOD según la calidad
 var _pops: Dictionary = {}          # Vector2i(sala, ranura) -> [segundos, "drop" o "beat"] (ARTE.md §7)
 var _near: Dictionary = {}          # salas (índice) cuyos corales se ven con todo detalle
 const Ambience = preload("res://scripts/world/ambience.gd")
@@ -485,7 +485,7 @@ func _update_lod() -> void:
 	if cam == null or grid == null:
 		return
 	var near := {}
-	if cam.size < LOD_SIZE:
+	if cam.size < Graphics.lod_size():  # según la calidad gráfica (graphics.gd)
 		var focus: Vector3 = cam.get("focus") if cam.get("focus") != null else Vector3.ZERO
 		var reach := cam.size * 0.3  # solo la sala del centro (y alguna pegada)
 		for r in GameState.reefs.size():

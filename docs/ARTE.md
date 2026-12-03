@@ -153,10 +153,19 @@ Visitantes (§6): chibi grandes con colores vivos y sombra de contacto; cada gru
 - Retratos de empleados: cara de buzo low-poly renderizada (como las miniaturas).
 - Tipografía: Fredoka (títulos y números), Nunito (texto). Números siempre con formato español.
 
+- Hecho (V5): el HUD tapa como mucho el 25 % (unos 9 % arriba y 9 % abajo). Arriba, una fila con dinero (y neto/min),
+  Atractivo/s y los 3 recursos ("usado/capacidad" corto y una barrita del color del recurso, roja solo si falta);
+  debajo, una línea fina con PC, ★, la pastilla "Siguiente sala · 63 %", los avisos plegados en un icono con
+  contador (al tocarlo se despliegan) y la rueda de Ajustes. Barra de grupos y pestañas más finas. Retratos chibi
+  del buzo de cada rol en el panel de personal. Textos de datos sin notas técnicas (`UI.player_text`).
+
 ## 9. Rendimiento
 - Objetivo: 60 fps en móvil de gama media. Tres niveles de calidad (bajo/medio/alto) que ajustan tilt-shift,
   partículas, sombras, cantidad de peces y visitantes. Por defecto: medio.
 - MultiMesh para todo lo repetido; agrupar por sala para conservar el descarte fuera de cámara.
+- Hecho (V5): `scripts/world/graphics.gd` con bajo/medio/alto (tilt-shift, sombras del sol, parte de partículas,
+  parte de peces y umbral del LOD 9/13/16). La primera vez mide los FPS 4 s y elige (≥50 alto, ≥30 medio, si no
+  bajo); luego se cambia en Ajustes. "Alto" es el que cumple el presupuesto: 197.000 triángulos y 240 llamadas.
 
 ## 10. Criterio de aceptación
 Una captura de la vista general debe cumplir: se distingue cada sala sin leer; los corales son lo más vistoso;

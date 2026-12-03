@@ -7,6 +7,7 @@ signal chamber_selected
 const DataLoader = preload("res://scripts/core/data_loader.gd")
 const StaffLogic = preload("res://scripts/core/staff_logic.gd")
 const UI = preload("res://scripts/ui/ui_kit.gd")
+const Thumbnails = preload("res://scripts/ui/thumbnails.gd")
 const CHAMBER_ID := "camara_descompresion"
 
 var _staff_box: VBoxContainer
@@ -73,13 +74,30 @@ func _rebuild() -> void:
 
 # --- Plantilla ------------------------------------------------------------------
 
+## Retrato chibi del buzo de ese rol, sobre un círculo del color del rol.
+func _portrait(role_id: String, side: float = 120.0) -> Control:
+	var role: Dictionary = DataLoader.staff_roles()[role_id]
+	var col := Color.from_string(str(role["color"]), Color.WHITE)
+	var frame := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = col.darkened(0.55)
+	sb.border_color = col
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(int(side / 2.0))
+	frame.add_theme_stylebox_override("panel", sb)
+	frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(Thumbnails.rect(self, "staff", role_id, side))
+	return frame
+
+
 func _employee_card(e: Dictionary) -> Control:
 	var role: Dictionary = DataLoader.staff_roles()[e["role"]]
 	var card := UI.card()
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 24)
 	card.add_child(row)
-	row.add_child(UI.swatch(Color.from_string(str(role["color"]), Color.WHITE), 90.0))
+	row.add_child(_portrait(str(e["role"])))
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.add_child(UI.label(str(e["name"]), &"TitleLabel", UI.COLOR_TEXT, true))
@@ -164,6 +182,7 @@ func _candidate_card(c: Dictionary) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 20)
 	card.add_child(row)
+	row.add_child(_portrait(str(c["role"]), 96.0))
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.add_child(UI.label("%s · %s" % [c["name"], _stars(int(c["rank"]))], &"", UI.COLOR_TEXT, true))

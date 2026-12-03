@@ -232,7 +232,7 @@ static func _brain(b: Build, c: Color) -> void:
 			if b.d and i > 0 and i < rings:
 				# Surco: hunde el punto hacia el centro donde la onda es negativa
 				var g: float = groove.call(p)
-				p = Vector3(0, 0.05, 0) + (p - Vector3(0, 0.05, 0)) * (1.0 - 0.07 * smoothstep(0.0, -0.8, g))
+				p = Vector3(0, 0.05, 0) + (p - Vector3(0, 0.05, 0)) * (1.0 - 0.12 * smoothstep(0.0, -0.8, g))
 			row.append(p)
 		pts.append(row)
 	var apex := Vector3(0, 0.47, 0)
@@ -244,7 +244,8 @@ static func _brain(b: Build, c: Color) -> void:
 			for t: Array in tris:
 				var center: Vector3 = (t[0] + t[1] + t[2]) / 3.0
 				var g: float = groove.call(center)
-				var col := _col(c, 0.2, 0.75) if g > 0.0 else _col(c, -0.45, 0.05)
+				# Surcos con mucho contraste: crestas claras y surcos casi negros, algo más fríos
+				var col := _col(c, 0.38, 0.95) if g > 0.0 else _col(c.lerp(Color("#1A2236"), 0.35), -0.72, 0.0)
 				var out := center - Vector3(0, 0.0, 0)
 				out.y = maxf(out.y, 0.1)
 				lp.tri_facing(t[0], t[1], t[2], col, out)

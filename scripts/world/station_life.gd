@@ -37,6 +37,7 @@ var debug_progress := -1.0
 const OBRAS_FILE := "user://obras.cfg"
 var _best := -1.0                   # máximo progreso alcanzado por la obra actual
 var _best_room := -1
+var _earned_seen := 0.0             # total ganado en esta partida (si baja: partida nueva o prestigio)
 var _finale: Node3D                 # faro y submarinos (todo abierto)
 var _subs: Array[Node3D] = []
 var _time := 0.0
@@ -49,6 +50,8 @@ func setup(sand_grid: Node3D, reefs: Node3D, cam: Camera3D) -> void:
 	_lit.resize(GROUPS)
 	Events.room_opened.connect(_on_room_opened)
 	Events.game_loaded.connect(_sync)
+	Events.game_loaded.connect(func() -> void: _best_room = -1)  # otra partida: se vuelve a leer
+	Events.game_saved.connect(_save_best)
 	Events.sim_tick.connect(func(_dt: float) -> void: _update_bar())
 	_sync()
 
@@ -198,7 +201,7 @@ func _update_bar() -> void:
 	_bar_fill.basis = Station.basis() * Basis.from_scale(Vector3(maxf(p, 0.01) * BAR_W, 1, 1))
 	# Obra por fases: solo cambia el umbral (las mallas no se rehacen)
 	# La obra nunca retrocede: guarda el máximo progreso alcanzado aunque baje el dinero (solo
-	# bajan las barras). Se guarda en user://obras.cfg (presentación; la partida no cambia).
+	# bajan las barras). Va con la partida: ver _best_progress.
 	var best := p if debug_progress >= 0.0 else _best_progress(p)
 	var ready := 1.0 if best >= 1.0 else 0.0
 	var built := 1.0 if best >= 1.0 else minf(best, 0.995)
@@ -459,18 +462,31 @@ func _process(delta: float) -> void:
 
 
 ## Máximo progreso alcanzado por la obra de la sala siguiente (no baja nunca).
+## Va con la partida sin tocar el guardado (scripts/core): se escribe en user://obras.cfg solo
+## cuando se guarda la partida, junto con su "huella" (sala siguiente y total ganado). Al cargar,
+## solo vale si la huella coincide con la partida cargada; con partida nueva o prestigio el total
+## ganado vuelve a 0, la huella no coincide y la obra empieza de cero.
 func _best_progress(p: float) -> float:
 	var n := GameState.next_room()
+	if GameState.total_earned < _earned_seen - 0.01:
+		_best_room = -1  # el total ganado ha bajado: partida nueva o prestigio
+	_earned_seen = GameState.total_earned
 	if n != _best_room:
 		_best_room = n
+		_best = 0.0
 		var cfg := ConfigFile.new()
-		_best = float(cfg.get_value("obra", str(n), 0.0)) if SaveSystem.enabled and cfg.load(OBRAS_FILE) == OK else 0.0
-	if p > _best + 0.005 or (p >= 1.0 and _best < 1.0):
-		_best = p
-		if not SaveSystem.enabled:
-			return _best  # partidas de prueba: no se guarda
-		var cfg := ConfigFile.new()
-		cfg.load(OBRAS_FILE)
-		cfg.set_value("obra", str(n), _best)
-		cfg.save(OBRAS_FILE)
-	return maxf(_best, p)
+		if SaveSystem.enabled and cfg.load(OBRAS_FILE) == OK and int(cfg.get_value("obra", "sala", -1)) == n 				and absf(float(cfg.get_value("obra", "ganado", -1.0)) - GameState.total_earned) <= 0.01 + GameState.total_earned * 1e-6:
+			_best = float(cfg.get_value("obra", "progreso", 0.0))
+	_best = maxf(_best, p)
+	return _best
+
+
+## Al guardar la partida, la obra se guarda con su huella (ver _best_progress).
+func _save_best() -> void:
+	if not SaveSystem.enabled or _best_room != GameState.next_room():
+		return
+	var cfg := ConfigFile.new()
+	cfg.set_value("obra", "sala", _best_room)
+	cfg.set_value("obra", "ganado", GameState.total_earned)
+	cfg.set_value("obra", "progreso", _best)
+	cfg.save(OBRAS_FILE)

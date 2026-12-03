@@ -36,7 +36,8 @@ const CORRIDORS := [[1, 2], [1, 3], [2, 4], [1, 5], [3, 6], [4, 7], [5, 8], [6, 
 const WINDOW_FRAME := Color("#4E5B66")  # marco metálico de las hileras de ventanas
 ## Roca gris azulada: la pizarra de ARTE.md §2 enfriada hacia el metal (decisión de Jordi)
 const ROCK_BLUE := Color("#5F6870")
-## Ventanas: el color del vértice no es un color, sino (grupo / 32, orden de encendido 0..1).
+## Ventanas: el color del vértice no es un color, sino (grupo / 32, orden de encendido 0..1, azar 0..1
+## de esa ventana: algunas quedan apagadas o parpadean).
 ## Grupos 0-15: pasillo n de CORRIDORS; 16 + i: franjas de la terraza i (windows.gdshader).
 const STRIP_GROUP := 16
 const KELP := Color("#35583A")
@@ -375,10 +376,11 @@ static func _terrace(i: int, rock: LowPoly, windows: LowPoly, rng: RandomNumberG
 					fq[e] += face * 0.05
 				rock.tri_facing(fq[0], fq[1], fq[2], WINDOW_FRAME, face)
 				rock.tri_facing(fq[0], fq[2], fq[3], WINDOW_FRAME, face)
-				for x in [[0.1, 0.45], [0.55, 0.9]]:
-					var q := [_bilerp(p00, p10, p01, p11, x[0], 0.32), _bilerp(p00, p10, p01, p11, x[1], 0.32), _bilerp(p00, p10, p01, p11, x[1], 0.68), _bilerp(p00, p10, p01, p11, x[0], 0.68)]
+				for x in [[0.17, 0.4], [0.6, 0.83]]:
+					var q := [_bilerp(p00, p10, p01, p11, x[0], 0.38), _bilerp(p00, p10, p01, p11, x[1], 0.38), _bilerp(p00, p10, p01, p11, x[1], 0.62), _bilerp(p00, p10, p01, p11, x[0], 0.62)]
 					for e in 4:
 						q[e] += face * 0.08
+					wc.b = _window_rand(q[0])
 					windows.tri_facing(q[0], q[1], q[2], wc, face)
 					windows.tri_facing(q[0], q[2], q[3], wc, face)
 			elif k > 0 and k < B - 1 and is_front[j] and rng.randf() < 0.06:
@@ -501,9 +503,9 @@ static func _tube(rock: LowPoly, windows: LowPoly, a: Vector3, b: Vector3, group
 			continue
 		var p := c + side * 0.42 + Vector3.UP * 0.05
 		var n := (side + Vector3.UP * 0.4).normalized()
-		var du := d * 0.2
-		var dv := up * 0.1
-		var wc := Color(group / 32.0, lerpf(o0, o1, (s + 0.5) / steps), 0.0)
+		var du := d * 0.13
+		var dv := up * 0.07
+		var wc := Color(group / 32.0, lerpf(o0, o1, (s + 0.5) / steps), _window_rand(p))
 		windows.tri_facing(p - du - dv, p + du - dv, p + du + dv, wc, n)
 		windows.tri_facing(p - du - dv, p + du + dv, p - du + dv, wc, n)
 
@@ -598,3 +600,8 @@ static func dormant_room(lp: LowPoly, pilot: LowPoly, room: int, hole_only: bool
 	lp.cylinder(door, door + V_AXIS * 0.14, 0.42, 0.42, stone.lerp(Palette.METAL, 0.35), 8)
 	lp.cylinder(door + V_AXIS * 0.14, door + V_AXIS * 0.18, 0.2, 0.2, stone.lerp(Palette.METAL, 0.5), 6)
 	pilot.sphere(door + V_AXIS * 0.12 + Vector3(0, 0.55, 0), Vector3.ONE * 0.07, Color("#D9963F"), 5, 3)
+
+
+## Número "al azar" fijo de una ventana (según su sitio): 0..1.
+static func _window_rand(p: Vector3) -> float:
+	return fposmod(sin(p.x * 12.9898 + p.y * 4.1414 + p.z * 78.233) * 43758.5453, 1.0)

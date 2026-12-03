@@ -144,17 +144,18 @@ static func _sign(ctx: Dictionary, pos: Vector3, size: Vector2, col: Color) -> v
 
 # ---------------------------------------------------------------- salas
 
-## 1. Arco de bienvenida delante, taquilla, bancos y cartel luminoso dorado.
+## 1. Arco de bienvenida a un lado, taquilla, bancos y cartel luminoso dorado.
 static func _entrance(ctx: Dictionary) -> void:
 	var lp: LowPoly = ctx["p"]
 	var a: Color = ctx["a"]
 	var b := Station.basis()
-	var front := _dome_at(ctx, 0.0, 0.0, 2.8)  # delante de la base, hacia la cámara
+	# A la izquierda de la base, en el hueco hacia la sala 2 (delante taparía los corales)
+	var front := _dome_at(ctx, -3.75, 0.0, 1.0)
 	for side in [-1.0, 1.0]:
-		var foot := front + b * Vector3(side * 0.75, 0, 0)
-		lp.cylinder(foot, foot + Vector3(0, 1.3, 0), 0.12, 0.1, Palette.METAL, 6)
-	lp.box(front + Vector3(0, 1.38, 0), Vector3(1.8, 0.18, 0.18), Palette.METAL, b)
-	_sign(ctx, front + Vector3(0, 1.62, 0), Vector2(1.2, 0.3), a)
+		var foot := front + b * Vector3(side * 0.55, 0, 0)
+		lp.cylinder(foot, foot + Vector3(0, 1.3, 0), 0.11, 0.09, Palette.METAL, 6)
+	lp.box(front + Vector3(0, 1.38, 0), Vector3(1.36, 0.18, 0.18), Palette.METAL, b)
+	_sign(ctx, front + Vector3(0, 1.62, 0), Vector2(1.0, 0.3), a)
 	# Taquilla y bancos sobre la roca
 	lp.box(_at(ctx, -1.2, -1.85, 0.22), Vector3(0.5, 0.44, 0.34), Color("#B5503C"), Station.basis())
 	lp.box(_at(ctx, -1.2, -1.85, 0.47), Vector3(0.6, 0.06, 0.42), a.darkened(0.2), Station.basis())
@@ -235,9 +236,10 @@ static func _lab(ctx: Dictionary) -> void:
 	lp.box(_at(ctx, 1.35, -1.83, 0.45), Vector3(0.5, 0.02, 0.01), WHITE, Station.basis())
 	# antena parabólica en el tejado
 	var roof := _roof(ctx, 0.9, -0.7, -0.05)
-	lp.cylinder(roof, roof + Vector3(0, 0.55, 0), 0.04, 0.04, Palette.METAL, 4)
-	lp.cylinder(roof + Vector3(0, 0.55, 0), roof + Vector3(0.12, 0.75, 0.12), 0.32, 0.0, WHITE, 8)
-	(ctx["g"] as LowPoly).sphere(roof + Vector3(0, 0.6, 0), Vector3.ONE * 0.06, Color("#E6F4FF"), 5, 2)
+	lp.cylinder(roof, roof + Vector3(0, 0.9, 0), 0.07, 0.06, Palette.METAL, 5)
+	lp.cylinder(roof + Vector3(0, 0.9, 0), roof + Vector3(0.2, 1.22, 0.2), 0.58, 0.0, WHITE, 10)
+	lp.cylinder(roof + Vector3(0, 0.95, 0), roof + Vector3(0.3, 1.5, 0.3), 0.025, 0.025, Palette.METAL, 3)
+	(ctx["g"] as LowPoly).sphere(roof + Vector3(0.3, 1.52, 0.3), Vector3.ONE * 0.09, Color("#E6F4FF"), 5, 2)
 
 
 ## 5. Depuradora: tuberías gruesas por encima de la cúpula, tanques que burbujean, válvulas que giran.
@@ -252,9 +254,10 @@ static func _water_plant(ctx: Dictionary) -> void:
 		for k in range(1, 9):
 			var ang := PI * k / 8.0
 			var p := _dome_at(ctx, -cos(ang) * pr, wt + sin(ang) * pr, side * 0.9)
-			lp.cylinder(prev, p, 0.16, 0.16, Palette.METAL.darkened(0.1), 6)
+			lp.cylinder(prev, p, 0.22, 0.22, Palette.METAL.darkened(0.1), 6)
 			prev = p
-		lp.cylinder(_dome_at(ctx, 0, wt + pr - 0.1, side * 0.9), _dome_at(ctx, 0, wt + pr + 0.2, side * 0.9), 0.22, 0.22, blue.darkened(0.3), 6)
+		lp.cylinder(_dome_at(ctx, 0, wt + pr - 0.15, side * 0.9), _dome_at(ctx, 0, wt + pr + 0.38, side * 0.9), 0.32, 0.32, blue.darkened(0.3), 6)
+		(ctx["g"] as LowPoly).cylinder(_dome_at(ctx, 0, wt + pr + 0.38, side * 0.9), _dome_at(ctx, 0, wt + pr + 0.42, side * 0.9), 0.26, 0.26, blue, 6)
 	# Tanques sobre la roca, con agua que brilla
 	for x in [-1.2, 1.2]:
 		lp.cylinder(_at(ctx, x, -1.8), _at(ctx, x, -1.8, 0.7), 0.24, 0.24, Palette.METAL, 8)
@@ -322,15 +325,15 @@ static func _tidal(ctx: Dictionary) -> void:
 	var lp: LowPoly = ctx["p"]
 	var a: Color = ctx["a"]
 	for side in [-1.0, 1.0]:
-		var hub := _roof(ctx, side * 1.3, -side * 1.3, 0.55)
-		lp.cylinder(_roof(ctx, side * 1.3, -side * 1.3, -0.05), hub, 0.09, 0.07, Palette.METAL, 6)
-		lp.sphere(hub, Vector3(0.18, 0.18, 0.3), a.darkened(0.2), 6, 3)
+		var hub := _roof(ctx, side * 1.3, -side * 1.3, 0.85)
+		lp.cylinder(_roof(ctx, side * 1.3, -side * 1.3, -0.05), hub, 0.13, 0.1, Palette.METAL, 6)
+		lp.sphere(hub, Vector3(0.27, 0.27, 0.45), a.darkened(0.2), 6, 3)
 		var blades := LowPoly.new()
 		for k in 3:
 			var ang := TAU * k / 3.0
 			var d := Vector3(cos(ang), sin(ang), 0)
-			blades.box(d * 0.45, Vector3(0.8, 0.14, 0.03), WHITE, Basis(Vector3.BACK, ang))
-		var mi := _anim(ctx, blades, hub + Vector3(0, 0, 0.2), {"spin_speed": 2.2 * side, "spin_axis": Vector3(0, 0, 1)})
+			blades.box(d * 0.7, Vector3(1.25, 0.2, 0.04), WHITE, Basis(Vector3.BACK, ang))
+		var mi := _anim(ctx, blades, hub + Vector3(0, 0, 0.3), {"spin_speed": 2.2 * side, "spin_axis": Vector3(0, 0, 1)})
 		mi.rotation.y = deg_to_rad(45.0)
 	# cables hasta la arena
 	for side in [-1.0, 1.0]:
@@ -355,7 +358,7 @@ static func _octopus(ctx: Dictionary) -> void:
 	# Arco de cueva bajo la cúpula
 	for k in 7:
 		var ang := PI * k / 6.0
-		lp.sphere(_dome_at(ctx, -cos(ang) * 1.6 - 0.6, 1.8 + sin(ang) * 0.9, -cos(ang) * 1.6 - 0.6), Vector3(0.45, 0.4, 0.45), Palette.ROCK.darkened(0.1), 6, 3, 0.1, 20 + k)
+		lp.sphere(_dome_at(ctx, -cos(ang) * 1.6 - 0.6, 1.8 + sin(ang) * 1.3, -cos(ang) * 1.6 - 0.6), Vector3(0.6, 0.55, 0.6), Palette.ROCK.darkened(0.1), 6, 3, 0.1, 20 + k)
 	# Pulpo asomando (cambia de tono)
 	var octo := LowPoly.new()
 	octo.sphere(Vector3(0, 0.3, 0), Vector3(0.28, 0.32, 0.28), Color("#FF4FA0"), 8, 4)
@@ -403,13 +406,13 @@ static func _shop(ctx: Dictionary) -> void:
 		var a1 := TAU * k / 8.0
 		var a2 := TAU * (k + 1) / 8.0
 		var col := a if k % 2 == 0 else WHITE
-		lp.tri_facing(roof + Vector3(0, 0.6, 0), roof + Vector3(cos(a1), 0, sin(a1)) * 0.7, roof + Vector3(cos(a2), 0, sin(a2)) * 0.7, col)
+		lp.tri_facing(roof + Vector3(0, 0.95, 0), roof + Vector3(cos(a1), 0, sin(a1)) * 1.1, roof + Vector3(cos(a2), 0, sin(a2)) * 1.1, col)
 	# Globos con forma de pez que flotan
 	var balloons := LowPoly.new()
 	for i in 3:
-		var p := Vector3(-0.6 + i * 0.6, 3.2 + (i % 2) * 0.3, -0.5 + i * 0.3)
-		balloons.sphere(p, Vector3(0.26, 0.17, 0.12), plush[i], 6, 3)
-		balloons.tri_double(p + Vector3(-0.22, 0, 0), p + Vector3(-0.42, 0.13, 0), p + Vector3(-0.42, -0.13, 0), plush[i])
+		var p := Vector3(-0.8 + i * 0.8, 3.6 + (i % 2) * 0.4, -0.6 + i * 0.4)
+		balloons.sphere(p, Vector3(0.38, 0.25, 0.17), plush[i], 6, 3)
+		balloons.tri_double(p + Vector3(-0.32, 0, 0), p + Vector3(-0.6, 0.19, 0), p + Vector3(-0.6, -0.19, 0), plush[i])
 		balloons.cylinder(p - Vector3(0, 0.15, 0), p - Vector3(0, 0.9, 0), 0.006, 0.006, WHITE, 3)
 	_anim(ctx, balloons, ctx["c"], {"bob_amp": 0.12, "bob_speed": 1.1, "emission": 0.2})
 
@@ -475,15 +478,15 @@ static func _hotel(ctx: Dictionary) -> void:
 	var glow: LowPoly = ctx["g"]
 	var a: Color = ctx["a"]
 	var roof := _roof(ctx, 0, 0, Diorama.HATCH_H - 0.05)
-	for floor_i in 2:
-		var y := floor_i * 0.55
-		lp.cylinder(roof + Vector3(0, y, 0), roof + Vector3(0, y + 0.5, 0), 0.75 - floor_i * 0.12, 0.72 - floor_i * 0.12, WHITE.darkened(0.1), 10)
-		lp.cylinder(roof + Vector3(0, y + 0.5, 0), roof + Vector3(0, y + 0.55, 0), 0.8 - floor_i * 0.12, 0.8 - floor_i * 0.12, a, 10)
+	for floor_i in 3:
+		var y := floor_i * 0.62
+		lp.cylinder(roof + Vector3(0, y, 0), roof + Vector3(0, y + 0.56, 0), 0.92 - floor_i * 0.14, 0.88 - floor_i * 0.14, WHITE.darkened(0.1), 10)
+		lp.cylinder(roof + Vector3(0, y + 0.56, 0), roof + Vector3(0, y + 0.62, 0), 0.98 - floor_i * 0.14, 0.98 - floor_i * 0.14, a, 10)
 		for k in 6:
 			var ang := TAU * k / 6.0 + floor_i * 0.5
-			var r := 0.74 - floor_i * 0.12
-			glow.sphere(roof + Vector3(cos(ang) * r, y + 0.25, sin(ang) * r), Vector3(0.09, 0.09, 0.09), Color("#FFD9A0"), 6, 2)
-	lp.sphere(roof + Vector3(0, 1.15, 0), Vector3(0.5, 0.25, 0.5), a, 8, 3)
+			var r := 0.9 - floor_i * 0.14
+			glow.sphere(roof + Vector3(cos(ang) * r, y + 0.28, sin(ang) * r), Vector3(0.1, 0.1, 0.1), Color("#FFD9A0"), 6, 2)
+	lp.sphere(roof + Vector3(0, 1.86, 0), Vector3(0.55, 0.28, 0.55), a, 8, 3)
 	# Recepción con mostrador y una cama de muestra
 	lp.box(_at(ctx, -1.1, -1.82, 0.2), Vector3(0.9, 0.4, 0.3), WOOD, Station.basis())
 	lp.box(_at(ctx, -1.1, -1.82, 0.42), Vector3(1.0, 0.04, 0.36), a, Station.basis())

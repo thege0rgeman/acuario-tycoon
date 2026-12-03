@@ -193,7 +193,7 @@ static func module(room: int, c: Vector3, top: float, accent: Color, metal: LowP
 			prev = p
 		if staged:
 			_tag(metal, m0, STAGE_RIBS + 0.22 * m / RIBS)
-	_remate(metal, lights, cg + Vector3(0, g - 0.06, 0), s, staged)
+	_remate(metal, lights, cg + Vector3(0, g - 0.06, 0), s, staged, accent)
 
 
 ## Túnel de cristal (sala 3): base rectangular con ojos de buey y franja de acento, bóveda de
@@ -259,7 +259,7 @@ static func _tunnel_module(c: Vector3, top: float, accent: Color, metal: LowPoly
 			metal.cylinder(prof.call(x, q, rv + 0.03), prof.call(x, q + 1, rv + 0.03), 0.05, 0.05, METAL.lightened(0.1), 3)
 		if staged:
 			_tag(metal, m0, STAGE_RIBS + 0.22 * i / TUNNEL_BAYS)
-	_remate(metal, lights, c + Vector3(0, wt - c.y + rv - 0.04, 0), 1.0, staged)
+	_remate(metal, lights, c + Vector3(0, wt - c.y + rv - 0.04, 0), 1.0, staged, accent)
 
 
 ## Un tramo de la pared baja: cara de fuera, borde de arriba, cara de dentro y la franja de luz.
@@ -288,15 +288,28 @@ static func _porthole(metal: LowPoly, lights: LowPoly, p: Vector3, y: float, n: 
 
 
 ## Remate de la cúpula: escotilla redonda y un foco que mira a la cámara.
-static func _remate(metal: LowPoly, lights: LowPoly, base: Vector3, s: float, staged: bool) -> void:
+## Remate: escotilla, foco y baliza del color de acento (se ve de lejos: identifica la sala).
+static func _remate(metal: LowPoly, lights: LowPoly, base: Vector3, s: float, staged: bool, accent: Color) -> void:
 	var m0 := metal.mark()
 	var l0 := lights.mark()
 	metal.cylinder(base, base + Vector3(0, HATCH_H * s, 0), 0.36 * s, 0.34 * s, METAL.darkened(0.1), 8)
 	metal.cylinder(base + Vector3(0, HATCH_H * s, 0), base + Vector3(0, (HATCH_H + 0.05) * s, 0), 0.26 * s, 0.22 * s, BRASS_RAIL, 8)
 	var v := Station.V_AXIS
+	var lit := accent.lightened(0.25)
+	# Foco hacia la cámara: la cara encendida es del acento
 	var lamp := base + Vector3(0, HATCH_H * 0.55 * s, 0) + v * 0.38 * s
-	metal.box(lamp, Vector3(0.2, 0.16, 0.14) * s, METAL.darkened(0.35), Station.basis())
-	lights.box(lamp + v * 0.075 * s, Vector3(0.14, 0.1, 0.02) * s, Color("#FFF4D6"), Station.basis())
+	metal.box(lamp, Vector3(0.26, 0.2, 0.16) * s, METAL.darkened(0.35), Station.basis())
+	lights.box(lamp + v * 0.085 * s, Vector3(0.2, 0.14, 0.02) * s, lit, Station.basis())
+	# Baliza: mástil corto y farol del acento con jaula (punto de color que se lee de lejos)
+	var top := base + Vector3(0, (HATCH_H + 0.05) * s, 0)
+	var head := top + Vector3(0, 0.42 * s, 0)
+	metal.cylinder(top, head - Vector3(0, 0.1 * s, 0), 0.04 * s, 0.035 * s, METAL, 5)
+	lights.sphere(head, Vector3(0.15, 0.19, 0.15) * s, lit, 8, 4)
+	for k in 4:
+		var a := TAU * k / 4.0 + PI / 4.0
+		var o := Vector3(cos(a), 0, sin(a)) * 0.17 * s
+		metal.cylinder(head + o - Vector3(0, 0.17 * s, 0), head + o + Vector3(0, 0.17 * s, 0), 0.015 * s, 0.015 * s, METAL.darkened(0.2), 3)
+	metal.cylinder(head + Vector3(0, 0.17 * s, 0), head + Vector3(0, 0.22 * s, 0), 0.19 * s, 0.1 * s, METAL.darkened(0.2), 6)
 	if staged:
 		_tag(metal, m0, STAGE_RIBS + 0.235)
 		_tag(lights, l0, STAGE_RIBS + 0.235)

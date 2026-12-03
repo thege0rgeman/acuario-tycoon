@@ -33,10 +33,9 @@ void vertex() {
 
 void fragment() {
 	// En una MultiMesh, COLOR ya lleva el color de la instancia (variación de tono).
-	// Los peces son joyas (ARTE.md §1): ningún color se queda oscuro y la saturación sube.
+	// Los peces son joyas (ARTE.md §1): la saturación sube. Los dibujos oscuros (bordes del payaso,
+	// paleta del cirujano, motas del globo) se quedan oscuros para que se lean.
 	vec3 c = COLOR.rgb;
-	float peak = max(c.r, max(c.g, c.b));
-	c *= max(1.0, 0.72 / max(peak, 0.05));
 	float l = dot(c, vec3(0.299, 0.587, 0.114));
 	c = clamp(mix(vec3(l), c, 1.35), 0.0, 1.0);
 	vec3 base = pow(c, vec3(2.2));

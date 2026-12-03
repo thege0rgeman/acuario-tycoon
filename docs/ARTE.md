@@ -73,10 +73,13 @@ el **Santuario** (15) es el mismo módulo, pero grande. El holograma de la sala 
 Retoques (decisión de Jordi): cristal limpio turquesa claro igual en todas (solo Medusas y Fosa tienen cristal
 propio; el acento va solo en la franja de la base); nervios girados medio paso para que ninguno quede en el centro,
 delante de la cámara; base de unos 0,6 m sobre el suelo de la sala y ojos de buey grandes.
+Salas reconocibles de lejos: el remate lleva un foco y una **baliza** (farol con jaula sobre un mástil) que
+brillan del color de acento, y el atrezo del tejado es grande (antena, tuberías, turbinas, toldo, torre del
+hotel). El cartel de la entrada va a un lado de la base, nunca delante de los corales.
 
 ## 5b. Corales (vivos y bajo el agua)
 Siluetas que se distinguen por tier: **T1** matas blandas con pólipos · **T2** ramificado con puntas claras ·
-**T3** cerebro con surcos marcados · **T4** abanico de celosía fina · **T5** púas con las puntas encendidas ·
+**T3** cerebro con surcos muy marcados (crestas claras, surcos casi negros) · **T4** abanico de celosía fina · **T5** púas con las puntas encendidas ·
 **T6** bioluminiscente. En todos:
 - degradado de base oscura a puntas brillantes y contraluz suave, como si la luz los atravesara;
 - cáusticas de luz que se mueven por encima, vaivén con la corriente y pólipos que se abren y se cierran;
@@ -85,6 +88,14 @@ Siluetas que se distinguen por tier: **T1** matas blandas con pólipos · **T2**
 
 Nivel de detalle (LOD): de cerca, los corales de las salas próximas al centro de la cámara van con todo detalle;
 desde la vista general, versión simple con la misma silueta.
+
+## 5d. Peces (una especie por tier)
+Como los corales: pequeños (no tapan los corales), con aletas, ojo, dibujo y colores propios, y siluetas que se
+distinguen: **T1** pez payaso (naranja con tres bandas blancas de borde negro) · **T2** cirujano (azul con la
+"paleta" negra y cola amarilla) · **T3** pez ángel (disco alto amarillo con rayas azules y aletas largas) ·
+**T4** pez globo (bola con motas, vientre claro y púas) · **T5** pez león (franjas rojas y blancas, púas y
+pectorales en abanico) · **T6** luminoso de profundidad (oscuro, con hileras de fotóforos y ojo que brillan).
+Nadan en bancos a la altura de los corales, entre ellos, no por encima. LOD como los corales.
 
 ## 5c. Equipos (se reconocen por la silueta y el color del recurso)
 - **Electricidad** (amarillo): turbina mareomotriz con las aspas girando dentro de una jaula entre dos pilonos,
@@ -160,6 +171,7 @@ Estados de cada sala:
   - 75-99 %: paneles de cristal uno a uno e interior apagado.
   - 100 %: todo construido pero apagado, con un pulso de "lista".
   - La obra nunca retrocede: guarda el máximo progreso alcanzado aunque baje el dinero (solo bajan las barras).
+    Va con la partida: con partida nueva o prestigio empieza de cero.
 
   Sin reconstruir mallas: cada pieza lleva su orden de construcción en el vértice y el shader la muestra al
   pasar el umbral (como las ventanas). El holograma solo dibuja lo que aún falta.
@@ -167,6 +179,7 @@ Estados de cada sala:
   luces se encienden en cadena por los pasillos y ventanas desde la sala anterior; la cámara se acerca.
 - **Abierta:** con la identidad del §5 (V2).
 
+Ventanas pequeñas de luz cálida (dorada, nunca blanco puro); algunas quedan apagadas y otras parpadean al azar.
 Pasillos excavados con franjas de ventanas, y tuberías y cables por la pared: se encienden tramo a tramo. Las
 plataformas de equipos pasan a ser **bahías técnicas** en la roca junto a su sala (balcón con barandilla), no losas
 sobre la arena. Con todo abierto: faro en la torre, todas las ventanas encendidas y submarinos yendo y viniendo.

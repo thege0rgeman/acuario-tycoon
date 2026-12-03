@@ -124,7 +124,7 @@ func cylinder(from: Vector3, to: Vector3, bottom_radius: float, top_radius: floa
 	m.top_radius = top_radius
 	m.height = from.distance_to(to)
 	m.radial_segments = segments
-	m.rings = 1
+	m.rings = 0  # sin anillos intermedios: no cambian nada en flat shading y gastan triángulos
 	m.cap_top = top_radius > 0.0
 	# La tapa de abajo de una pieza que sube no se ve nunca desde la cámara isométrica (de arriba)
 	m.cap_bottom = (to - from).normalized().y < 0.5

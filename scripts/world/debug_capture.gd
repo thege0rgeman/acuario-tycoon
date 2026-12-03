@@ -19,6 +19,8 @@ var _tris := false  # --tris: solo cuenta triángulos por parte del mundo y sale
 var _open_anim := false  # --abrir: vista general y la apertura de la sala siguiente a mitad
 var _progress := -1.0  # --progreso=0.6: obra de la sala siguiente a ese progreso
 var _only_rooms := false  # --solo-salas: con --salas, sin la vista general
+var _only_general := false  # --general: solo la vista general (y, con --salas, sus primeros planos)
+var _zoom := 46.0  # --zoom=70: tamaño de la cámara en la vista general
 
 
 func _ready() -> void:
@@ -35,6 +37,10 @@ func _ready() -> void:
 			_tris = true
 		elif arg.begins_with("--progreso="):
 			_progress = float(arg.substr(11))
+		elif arg.begins_with("--zoom="):
+			_zoom = float(arg.substr(7))
+		elif arg == "--general":
+			_only_general = true
 		elif arg == "--solo-salas":
 			_only_rooms = true
 		elif arg == "--abrir":
@@ -73,12 +79,12 @@ func _run() -> void:
 		var c: Array = GameState.room_data(n)["reef_cell"]
 		sum += grid.reef_center(Vector2i(int(c[0]), int(c[1])))
 	var shots := [
-		["general", sum / count, 46.0],
+		["general", sum / count + Vector3(0, 0, 0), _zoom],
 		["arrecife", reef0, 13.0],
 		["equipos", eq, 10.0],
 		["sala_ultima", last, 18.0],
 	]
-	if not _close.is_empty() or _open_anim:
+	if not _close.is_empty() or _open_anim or _only_general:
 		shots = [] if _only_rooms else [shots[0]]
 		for n: int in _close:
 			var c: Array = GameState.room_data(n)["reef_cell"]
@@ -102,7 +108,7 @@ func _run() -> void:
 ".join(fps))
 		get_tree().quit()
 		return
-	if not _close.is_empty():
+	if not _close.is_empty() or _only_general:
 		print("
 ".join(fps))
 		get_tree().quit()
@@ -209,7 +215,7 @@ func _test_state(rooms: int) -> Dictionary:
 		var slots: Array = []
 		for s in 10:
 			var tier: int = tiers[(s + r) % tiers.size()]
-			var slot := {"coral": corals_by_tier[tier], "build_left": 0.0, "build_total": 1.0, "health": 1.0}
+			var slot := {"coral": corals_by_tier[tier], "build_left": 0.0, "build_total": 1.0, "health": 1.0, "stars": s % 6}
 			if s == 7:
 				slot["health"] = 0.42  # blanqueado
 			if s == 9 and r == 0:

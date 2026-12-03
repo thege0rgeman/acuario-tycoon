@@ -12,7 +12,11 @@ const Ambience = preload("res://scripts/world/ambience.gd")
 const Models = preload("res://scripts/world/equipment_models.gd")
 const CONE_SHADER = preload("res://assets/shaders/light_cone.gdshader")
 const LAMP_SHADER = preload("res://assets/shaders/lamp.gdshader")
-const LAMP_ON := Color(1.0, 0.92, 0.65, 1.0)
+const BODY_SHADER = preload("res://assets/shaders/equipment.gdshader")
+const TANK_SHADER = preload("res://assets/shaders/water_tank.gdshader")
+## Piloto de estado (ARTE.md §5c): bien, necesita cuidados, roto
+const PILOT_COLORS := [Color("#FF3B30"), Color("#FFB020"), Color("#4CE06A")]
+const LAMP_ON := Color(1.0, 0.8, 0.5, 1.0)
 const LAMP_OFF := Color(0.3, 0.3, 0.28, 0.0)
 const MAX_BUBBLES := 240
 
@@ -21,7 +25,8 @@ var grid: Node3D  # SandGrid
 ## Por equipo: {type, tier, res, base: Transform3D, body, bulb, cone, turbine (índices), angle, seed, state}
 var _items: Array = []
 var _groups: Dictionary = {}  # clave ("z1_2|body:id", "z1_2|bulbs:t"...: agrupadas por sala para el descarte) -> MultiMeshInstance3D
-var _body_material: StandardMaterial3D
+var _body_material: ShaderMaterial
+var _tank_material: ShaderMaterial
 var _lamp_material: ShaderMaterial
 var _cone_material: ShaderMaterial
 var _select: MeshInstance3D
@@ -33,7 +38,10 @@ var _time := 0.0
 
 func setup(sand_grid: Node3D) -> void:
 	grid = sand_grid
-	_body_material = LowPoly.vertex_color_material(0.7)
+	_body_material = ShaderMaterial.new()
+	_body_material.shader = BODY_SHADER
+	_tank_material = ShaderMaterial.new()
+	_tank_material.shader = TANK_SHADER
 	_lamp_material = ShaderMaterial.new()
 	_lamp_material.shader = LAMP_SHADER
 	_cone_material = ShaderMaterial.new()
@@ -71,12 +79,14 @@ func rebuild() -> void:
 		var tier := int(data.get("tier", 1))
 		var res := str(data["resource"])
 		var item := {"type": str(data["id"]), "tier": tier, "res": res, "seed": randf(), "angle": randf() * TAU,
-			"state": 2, "bulb": -1, "cone": -1, "turbine": -1,
+			"state": 2, "bulb": -1, "cone": -1, "turbine": -1, "tank": -1, "speed": 1.0,
 			"g": _zone(GameState.equipment[i]["cell"])}
 		item["body"] = _count(counts, str(item["g"]) + "body:" + str(item["type"]))
 		if res == "light":
 			item["bulb"] = _count(counts, str(item["g"]) + "bulbs:%d" % tier)
 			item["cone"] = _count(counts, str(item["g"]) + "cone:%d" % tier)
+		elif res == "water":
+			item["tank"] = _count(counts, str(item["g"]) + "tank:%d" % tier)
 		elif res == "electricity":
 			item["turbine"] = _count(counts, str(item["g"]) + "turbine:%d" % tier)
 		_items.append(item)
@@ -85,9 +95,15 @@ func rebuild() -> void:
 		var mesh: Mesh
 		var mat: Material = _body_material
 		var colors := false
+		var custom := false
 		match parts[0]:
 			"body":
 				mesh = Models.body(DataLoader.equipment_types()[parts[1]])
+				custom = true
+			"tank":
+				mesh = Models.tank(int(parts[1]))
+				mat = _tank_material
+				custom = true
 			"bulbs":
 				mesh = Models.bulbs(int(parts[1]))
 				mat = _lamp_material
@@ -102,6 +118,7 @@ func rebuild() -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = colors
+		mm.use_custom_data = custom
 		mm.mesh = mesh
 		mm.instance_count = int(counts[key])
 		mmi.multimesh = mm
@@ -170,6 +187,12 @@ func refresh() -> void:
 		elif GameState.needs_care(health):
 			state = 1
 		item["state"] = state
+		# Más rápido cuanto más produce: capacidad del tier y rendimiento según la salud
+		item["speed"] = 0.0 if state == 0 else GameState.health_output(health) * (0.7 + 0.15 * int(item["tier"]))
+		if int(item["tank"]) >= 0:
+			var tm := _mm(str(item["g"]) + "tank:%d" % item["tier"])
+			tm.set_instance_transform(int(item["tank"]), base)
+			tm.set_instance_custom_data(int(item["tank"]), Color(3.0 * float(item["speed"]), 0.0 if state == 0 else 1.0, 0, 0))
 		if item["res"] == "water" and state == 2:
 			bubble_points.append(base * Models.bubble_position(int(item["tier"])))
 	_update_bubbles(bubble_points)
@@ -192,22 +215,27 @@ func _update_turbines(delta: float) -> void:
 		if int(item["turbine"]) < 0 or not item.has("base"):
 			continue
 		var state := int(item["state"])
-		var speed := 0.0 if state == 0 else (1.2 if state == 1 else 4.0)
+		var speed := 4.0 * float(item["speed"])
 		item["angle"] = float(item["angle"]) + speed * delta
 		var tier := int(item["tier"])
-		var local := Transform3D(Basis(Vector3.FORWARD, float(item["angle"])), Models.hub_position(tier))
+		var local := Transform3D(Basis(Models.TURBINE_AXIS, float(item["angle"])), Models.hub_position(tier))
 		_mm(str(item["g"]) + "turbine:%d" % tier).set_instance_transform(int(item["turbine"]), (item["base"] as Transform3D) * local)
 
 
 func _update_lights() -> void:
 	for item: Dictionary in _items:
-		if int(item["bulb"]) < 0:
+		if not item.has("base"):
 			continue
 		var state := int(item["state"])
 		var on := state == 2 or (state == 1 and _flicker(float(item["seed"])))
+		# Piloto de estado y brillo del recurso (anillo, franjas), en los datos de la instancia
+		var pilot: Color = PILOT_COLORS[state]
+		_mm(str(item["g"]) + "body:" + str(item["type"])).set_instance_custom_data(int(item["body"]), Color(pilot.r, pilot.g, pilot.b, 1.0 if on else 0.0))
+		if int(item["bulb"]) < 0:
+			continue
 		var tier := int(item["tier"])
 		_mm(str(item["g"]) + "bulbs:%d" % tier).set_instance_color(int(item["bulb"]), LAMP_ON if on else LAMP_OFF)
-		_mm(str(item["g"]) + "cone:%d" % tier).set_instance_color(int(item["cone"]), Color(1, 1, 1, 1.0 if on else 0.0))
+		_mm(str(item["g"]) + "cone:%d" % tier).set_instance_color(int(item["cone"]), Color(float(item["speed"]), 1, 1, 1.0 if on else 0.0))
 
 
 ## Parpadeo irregular (encendido la mayor parte del tiempo).

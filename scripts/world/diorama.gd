@@ -14,7 +14,7 @@ const DOME_RADIUS := 2.5       # radio exterior del módulo de sala (la roca mid
 ## Módulo de sala (module())
 const WALL_R := 2.5            # radio exterior de la base
 const WALL_T := 0.14           # grosor de la pared
-const WALL_H := 0.42           # altura de la pared sobre la cara de arriba de la roca
+const WALL_H := 0.6            # altura de la pared sobre la cara de arriba de la roca
 const GLASS_R := 2.4           # radio de la cúpula semiesférica
 const WALL_SEG := 16
 const RIBS := 8
@@ -26,6 +26,7 @@ const TUNNEL_W := 2.3          # medio ancho
 const TUNNEL_SEG := 8
 const TUNNEL_BAYS := 5
 const PORTHOLE := Color("#E8C48C")
+const PORTHOLE_R := 0.22
 ## Orden de construcción por fases (alfa del color con `staged`, build.gdshader)
 const STAGE_BASE := 0.26
 const STAGE_RIBS := 0.5
@@ -158,7 +159,7 @@ static func module(room: int, c: Vector3, top: float, accent: Color, metal: LowP
 		var mid := Vector3(cos((a1 + a2) / 2.0), 0, sin((a1 + a2) / 2.0))
 		_wall_piece(metal, lights, c + d1 * ro, c + d2 * ro, c + d1 * ri, c + d2 * ri, mid, foot, floor_y, wt, s, accent, wall_col)
 		if i % 8 in [0, 3, 5]:
-			_porthole(metal, lights, c + mid * (ro * cos(PI / WALL_SEG) + 0.01), (c.y + wt - 0.16 * s) * 0.5, mid, 0.14 * s)
+			_porthole(metal, lights, c + mid * (ro * cos(PI / WALL_SEG) + 0.01), (c.y + wt - 0.16 * s) * 0.5, mid, PORTHOLE_R * s)
 		if staged:
 			_tag(metal, m0, STAGE_BASE + 0.22 * i / WALL_SEG)
 			_tag(lights, l0, STAGE_BASE + 0.22 * i / WALL_SEG)
@@ -179,14 +180,15 @@ static func module(room: int, c: Vector3, top: float, accent: Color, metal: LowP
 			else:
 				_quad_out(glass, p0, p1, p2, p3, Color.WHITE, out)
 		if staged:
-			_tag(glass, g0, STAGE_GLASS + 0.04 + 0.2 * (j / 2) / RIBS)
-	# Armazón fino: un nervio por cada panel, de la base a la escotilla
+			_tag(glass, g0, STAGE_GLASS + 0.04 + 0.2 * (((j + segs - 1) % segs) / 2) / RIBS)
+	# Armazón fino: un nervio entre cada dos paneles, de la base a la escotilla; girado medio paso
+	# para que ninguno quede en el centro, delante de la cámara
 	var w := 0.03 * s
 	for m in RIBS:
 		var m0 := metal.mark()
-		var prev := _sph(cg, g + 0.02, m * 2, 0, segs)
+		var prev := _sph(cg, g + 0.02, m * 2 + 1, 0, segs)
 		for k in range(1, GLASS_RINGS + 1):
-			var p := _sph(cg, g + 0.02, m * 2, k, segs)
+			var p := _sph(cg, g + 0.02, m * 2 + 1, k, segs)
 			metal.cylinder(prev, p, w, w, METAL.lightened(0.2), 3)
 			prev = p
 		if staged:
@@ -218,7 +220,7 @@ static func _tunnel_module(c: Vector3, top: float, accent: Color, metal: LowPoly
 			var p2 := a.lerp(b, (k + 1) / 3.0)
 			_wall_piece(metal, lights, to_w.call(p1), to_w.call(p2), to_w.call(p1 - out2 * WALL_T), to_w.call(p2 - out2 * WALL_T), out, foot, floor_y, wt, 1.0, accent, wall_col)
 			if side % 2 == 0:
-				_porthole(metal, lights, to_w.call((p1 + p2) * 0.5) + out * 0.01, (c.y + wt - 0.16) * 0.5, out, 0.14)
+				_porthole(metal, lights, to_w.call((p1 + p2) * 0.5) + out * 0.01, (c.y + wt - 0.16) * 0.5, out, PORTHOLE_R)
 			if staged:
 				_tag(metal, m0, STAGE_BASE + 0.22 * n / 12.0)
 				_tag(lights, l0, STAGE_BASE + 0.22 * n / 12.0)
@@ -435,3 +437,33 @@ static func annex_cells(reef_cell: Vector2i) -> Array[Vector2i]:
 	for o: Array in DataLoader.annex_offsets().slice(0, 6):
 		out.append(reef_cell + Vector2i(int(o[0]), int(o[1])))
 	return out
+
+
+## Suelo de obra (sala siguiente): placas metálicas en anillos concéntricos sobre un zócalo.
+static func plate_floor(lp: LowPoly, c: Vector3, top: float) -> void:
+	var y := c.y + top
+	var plinth := ROCK_COLOR.darkened(0.35)
+	var n := 16
+	for i in n:
+		var a1 := TAU * i / n
+		var a2 := TAU * (i + 1) / n
+		var d1 := Vector3(cos(a1), 0, sin(a1))
+		var d2 := Vector3(cos(a2), 0, sin(a2))
+		var mid := (d1 + d2).normalized()
+		_quad_out(lp, c + d1 * 2.3 + Vector3(0, -0.15, 0), c + d2 * 2.3 + Vector3(0, -0.15, 0), _y(c + d2 * 2.3, y - 0.02), _y(c + d1 * 2.3, y - 0.02), plinth, mid)
+	var rings := [[0.0, 0.62, 6], [0.68, 1.36, 12], [1.42, 2.22, 18]]
+	for ri in rings.size():
+		var r0: float = rings[ri][0]
+		var r1: float = rings[ri][1]
+		var k: int = rings[ri][2]
+		for i in k:
+			var gap := 0.03 / maxf(r1, 0.3)
+			var a1 := TAU * i / k + gap
+			var a2 := TAU * (i + 1) / k - gap
+			var col := (METAL.darkened(0.3) if (i + ri) % 2 == 0 else METAL.darkened(0.42))
+			var p := [Vector3(cos(a1) * r0, 0, sin(a1) * r0), Vector3(cos(a2) * r0, 0, sin(a2) * r0),
+				Vector3(cos(a2) * r1, 0, sin(a2) * r1), Vector3(cos(a1) * r1, 0, sin(a1) * r1)]
+			if r0 <= 0.0:
+				lp.tri_facing(_y(c, y), _y(c + p[2], y), _y(c + p[3], y), col, Vector3.UP)
+			else:
+				_quad_out(lp, _y(c + p[0], y), _y(c + p[1], y), _y(c + p[2], y), _y(c + p[3], y), col, Vector3.UP)

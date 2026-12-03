@@ -43,10 +43,10 @@ static func theme(room: int) -> Dictionary:
 	return THEMES.get(room, THEMES[1])
 
 
-## Tinte del cristal: el turquesa de la paleta teñido con el acento (o el propio de la sala).
+## Tinte del cristal: limpio, turquesa claro, igual en todas (salvo las de cristal propio: Medusas y Fosa).
 static func glass_tint(room: int) -> Color:
 	var t := theme(room)
-	return t.get("glass", Palette.GLASS_RIM.lerp(t["accent"], 0.65))
+	return t.get("glass", Palette.GLASS_RIM)
 
 
 ## Construye el atrezo de la sala `room` con su roca centrada en `center` y la cara de arriba a `top`.

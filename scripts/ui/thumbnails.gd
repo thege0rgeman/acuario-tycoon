@@ -166,6 +166,12 @@ func _build(kind: String, id: String) -> AABB:
 				lamp.emission = Color(1.0, 0.9, 0.6)
 				lamp.emission_energy_multiplier = 1.5
 				parts.append([EquipmentModels.bulbs(tier), lamp, Transform3D.IDENTITY, {}])
+			"water":
+				var glass := StandardMaterial3D.new()
+				glass.vertex_color_use_as_albedo = true
+				glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				glass.albedo_color = Color(1, 1, 1, 0.55)
+				parts.append([EquipmentModels.tank(tier), glass, Transform3D.IDENTITY, {}])
 			"electricity":
 				parts.append([EquipmentModels.turbine(tier, Color.from_string(str(d["color"]), Color.WHITE)),
 					LowPoly.vertex_color_material(0.7), Transform3D(Basis.IDENTITY, EquipmentModels.hub_position(tier)), {}])

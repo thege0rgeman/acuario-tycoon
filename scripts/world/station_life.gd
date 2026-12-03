@@ -34,6 +34,9 @@ var _bar_fill: MeshInstance3D
 var _build_mats: Array = []         # plano, obra y cristal de la sala siguiente (umbral de construcción)
 ## Progreso forzado (capturas de depuración); < 0 = el del juego
 var debug_progress := -1.0
+const OBRAS_FILE := "user://obras.cfg"
+var _best := -1.0                   # máximo progreso alcanzado por la obra actual
+var _best_room := -1
 var _finale: Node3D                 # faro y submarinos (todo abierto)
 var _subs: Array[Node3D] = []
 var _time := 0.0
@@ -119,7 +122,7 @@ func _build_next() -> void:
 	var obra_glass := LowPoly.new()
 	var obra_lights := LowPoly.new()
 	var m0 := obra.mark()
-	Diorama.rock(obra, c, top, n - 1)
+	Diorama.plate_floor(obra, c, top)
 	Diorama._tag(obra, m0, Diorama.STAGE_BASE)
 	Diorama.module(n, c, top, accent, obra, obra_glass, obra_lights, true)
 	m0 = obra.mark()
@@ -194,8 +197,11 @@ func _update_bar() -> void:
 	var p := clampf(GameState.next_room_progress() if debug_progress < 0.0 else debug_progress, 0.0, 1.0)
 	_bar_fill.basis = Station.basis() * Basis.from_scale(Vector3(maxf(p, 0.01) * BAR_W, 1, 1))
 	# Obra por fases: solo cambia el umbral (las mallas no se rehacen)
-	var ready := 1.0 if p >= 1.0 else 0.0
-	var built := 1.0 if p >= 1.0 else minf(p, 0.995)
+	# La obra nunca retrocede: guarda el máximo progreso alcanzado aunque baje el dinero (solo
+	# bajan las barras). Se guarda en user://obras.cfg (presentación; la partida no cambia).
+	var best := p if debug_progress >= 0.0 else _best_progress(p)
+	var ready := 1.0 if best >= 1.0 else 0.0
+	var built := 1.0 if best >= 1.0 else minf(best, 0.995)
 	if _build_mats.size() == 3:
 		(_build_mats[0] as ShaderMaterial).set_shader_parameter("build", built)
 		(_build_mats[1] as ShaderMaterial).set_shader_parameter("progress", built)
@@ -219,7 +225,7 @@ func _scaffold(lp: LowPoly) -> void:
 			lp.cylinder(a + Vector3(0, h, 0), b + Vector3(0, h, 0), 0.03, 0.03, Palette.METAL.darkened(0.15), 3)
 			var mid := (a + b) / 2.0 + Vector3(0, h - 0.06, 0)
 			var dir := (b - a).normalized()
-			lp.box(mid, Vector3(0.45, 0.05, (b - a).length() * 0.95), Palette.BRASS.darkened(0.35), Basis(dir.cross(Vector3.UP), Vector3.UP, dir).orthonormalized())
+			lp.box(mid, Vector3(0.3, 0.025, (b - a).length() * 0.95), Color("#3B342C"), Basis(dir.cross(Vector3.UP), Vector3.UP, dir).orthonormalized())
 		lp.cylinder(a + Vector3(0, 0.1, 0), b + Vector3(0, 1.2, 0), 0.025, 0.025, Palette.METAL.darkened(0.25), 3)
 
 
@@ -450,3 +456,21 @@ func _process(delta: float) -> void:
 		_subs[i].position = p
 		if vel.length() > 0.01:
 			_subs[i].basis = Basis.looking_at(Vector3(vel.x, 0, vel.z).normalized(), Vector3.UP).rotated(Vector3.UP, PI / 2.0)
+
+
+## Máximo progreso alcanzado por la obra de la sala siguiente (no baja nunca).
+func _best_progress(p: float) -> float:
+	var n := GameState.next_room()
+	if n != _best_room:
+		_best_room = n
+		var cfg := ConfigFile.new()
+		_best = float(cfg.get_value("obra", str(n), 0.0)) if SaveSystem.enabled and cfg.load(OBRAS_FILE) == OK else 0.0
+	if p > _best + 0.005 or (p >= 1.0 and _best < 1.0):
+		_best = p
+		if not SaveSystem.enabled:
+			return _best  # partidas de prueba: no se guarda
+		var cfg := ConfigFile.new()
+		cfg.load(OBRAS_FILE)
+		cfg.set_value("obra", str(n), _best)
+		cfg.save(OBRAS_FILE)
+	return maxf(_best, p)

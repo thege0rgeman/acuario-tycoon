@@ -42,6 +42,10 @@ var _rng := RandomNumberGenerator.new()
 ## Sala que se construye en su propio nodo "Sala%d" (para animarla); las demás van juntas en
 ## pocas mallas para toda la Estación (menos llamadas de dibujo).
 var isolated_room := -1
+## Nivel de detalle de los corales (LOD): con todo detalle de cerca y simples desde la vista general.
+const LOD_SIZE := 24.0             # tamaño de la cámara ortográfica por debajo del cual se ve el detalle
+var _near: Dictionary = {}          # salas (índice) cuyos corales se ven con todo detalle
+const Ambience = preload("res://scripts/world/ambience.gd")
 
 
 func setup(sand_grid: Node3D) -> void:
@@ -140,7 +144,7 @@ func refresh() -> void:
 			if not (d["scale"] as Vector3).is_equal_approx(d["target"]):
 				_growing = true
 			var mm: MultiMesh = (_coral_mm[int(d["key"])] as MultiMeshInstance3D).multimesh
-			mm.set_instance_custom_data(int(d["index"]), Color(_bleach(float(slot["health"])), 1.0 if progress < 1.0 else 0.0, float(d["phase"]), 0.0))
+			mm.set_instance_custom_data(int(d["index"]), Color(_bleach(float(slot["health"])), 1.0 if progress < 1.0 else 0.0, float(d["phase"]), float(GameState.coral_stars(slot))))
 	var mm2: MultiMesh = _markers.multimesh
 	if mm2.instance_count != empty.size():
 		mm2.instance_count = empty.size()
@@ -175,7 +179,9 @@ func _sync_layout() -> void:
 			var id := str(slot["coral"])
 			var tier := int(DataLoader.corals()[id]["tier"])
 			var prev: Dictionary = old[r][s] if r < old.size() and s < (old[r] as Array).size() else {}
-			var gkey := (r / 5) * 10 + tier  # por tramo de 5 salas: pocas llamadas de dibujo
+			# Por tramo de 5 salas (pocas llamadas de dibujo); las salas cercanas al centro de la cámara,
+			# cuando está de cerca, van aparte y con todo detalle (LOD)
+			var gkey := (100 + tier) if _near.has(r) else (r / 5) * 10 + tier
 			var d := {"coral": id, "tier": tier, "key": gkey, "index": int(counts.get(gkey, 0)),
 				"scale": Vector3.ONE * 0.05, "target": Vector3.ONE * 0.05,
 				# Los abanicos miran a la cámara; el resto, orientación al azar.
@@ -193,8 +199,7 @@ func _sync_layout() -> void:
 		var mm: MultiMesh = (_coral_mm[gkey] as MultiMeshInstance3D).multimesh
 		var n := int(counts.get(gkey, 0))
 		if n > 0 and mm.mesh == null:
-			var id := _coral_of_tier(tier)
-			mm.mesh = CoralModels.mesh_for(tier, Palette.coral(tier, Color.from_string(str(DataLoader.corals()[id]["color"]), Color.WHITE)))
+			mm.mesh = _coral_mesh(tier, gkey >= 100)
 		mm.instance_count = n
 	_update_coral_shadows()
 	_write_transforms(true)
@@ -269,6 +274,7 @@ func _bleach(health: float) -> float:
 
 
 func _process(delta: float) -> void:
+	_update_lod()
 	if not _growing:
 		return
 	var t := clampf(delta * GROW_SPEED, 0.0, 1.0)
@@ -424,6 +430,7 @@ func _build_static() -> void:
 	_annex_glow = _add_static(glow.commit(false), _marker_glow, false)
 	_annex_glow.visible = false
 	add_child(ContactShadow.build(shadow_v, shadow_c))
+	_build_motes(centers)
 
 
 func _add_static(mesh: ArrayMesh, mat: Material, shadows: bool, parent: Node3D = null) -> MeshInstance3D:
@@ -440,3 +447,96 @@ func _add_static(mesh: ArrayMesh, mat: Material, shadows: bool, parent: Node3D =
 func set_annex_highlight(enabled: bool) -> void:
 	if _annex_glow != null:
 		_annex_glow.visible = enabled
+
+
+func _coral_mesh(tier: int, detail: bool) -> ArrayMesh:
+	var id := _coral_of_tier(tier)
+	return CoralModels.mesh_for(tier, Palette.coral(tier, Color.from_string(str(DataLoader.corals()[id]["color"]), Color.WHITE)), detail)
+
+
+## Nivel de detalle: de cerca, los corales de las salas próximas al centro de la cámara van con todo
+## detalle (en sus propias MultiMesh); el resto y la vista general, simples.
+func _update_lod() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or grid == null:
+		return
+	var near := {}
+	if cam.size < LOD_SIZE:
+		var focus: Vector3 = cam.get("focus") if cam.get("focus") != null else Vector3.ZERO
+		var reach := cam.size * 0.7
+		for r in GameState.reefs.size():
+			var c := _room_center(GameState.reefs[r]["cell"])
+			if Vector2(c.x - focus.x, c.z - focus.z).length() < reach:
+				near[r] = true
+	if near.keys() == _near.keys():
+		return
+	_near = near
+	_layout = ""  # reparte otra vez los corales entre las MultiMesh
+	refresh()
+
+
+## Motas en suspensión y alguna burbuja que sube de los corales (dos sistemas para toda la Estación).
+func _build_motes(centers: Array[Vector3]) -> void:
+	if centers.is_empty():
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var motes := Image.create(centers.size() * 16, 1, false, Image.FORMAT_RGBF)
+	var bubbles := Image.create(centers.size() * 4, 1, false, Image.FORMAT_RGBF)
+	for i in centers.size():
+		for k in 16:
+			var a := rng.randf() * TAU
+			var r := sqrt(rng.randf()) * 2.1
+			var p: Vector3 = centers[i] + Vector3(cos(a) * r, rng.randf_range(0.6, 2.6), sin(a) * r)
+			motes.set_pixel(i * 16 + k, 0, Color(p.x, p.y, p.z))
+		for k in 4:
+			var a := rng.randf() * TAU
+			var r := rng.randf_range(0.4, 1.6)
+			var p: Vector3 = centers[i] + Vector3(cos(a) * r, 0.9, sin(a) * r)
+			bubbles.set_pixel(i * 4 + k, 0, Color(p.x, p.y, p.z))
+	add_child(_particles(motes, centers.size() * 10, 7.0, Vector3(0.05, 0.02, 0.04), 0.06, false))
+	add_child(_particles(bubbles, centers.size() * 2, 3.0, Vector3(0, 0.6, 0), 0.04, true))
+
+
+func _particles(points: Image, amount: int, life: float, vel: Vector3, size: float, bubble: bool) -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.amount = amount
+	p.lifetime = life
+	p.preprocess = life
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_POINTS
+	pm.emission_point_texture = ImageTexture.create_from_image(points)
+	pm.emission_point_count = points.get_width()
+	pm.direction = vel.normalized() if vel.length() > 0.0 else Vector3.UP
+	pm.spread = 25.0 if bubble else 180.0
+	pm.initial_velocity_min = vel.length() * 0.6
+	pm.initial_velocity_max = vel.length() * 1.4
+	pm.gravity = Vector3(0, 0.35, 0) if bubble else Vector3.ZERO
+	pm.turbulence_enabled = not bubble
+	pm.turbulence_noise_strength = 0.3
+	pm.turbulence_noise_speed_random = 0.2
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 0))
+	fade.add_point(0.2, Color(1, 1, 1, 1))
+	fade.add_point(0.8, Color(1, 1, 1, 1))
+	fade.set_color(fade.get_point_count() - 1, Color(1, 1, 1, 0))
+	var ramp := GradientTexture1D.new()
+	ramp.gradient = fade
+	pm.color_ramp = ramp
+	p.process_material = pm
+	if bubble:
+		p.draw_pass_1 = Ambience.bubble_mesh(size)
+	else:
+		var quad := QuadMesh.new()
+		quad.size = Vector2(size, size)
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.vertex_color_use_as_albedo = true
+		mat.albedo_color = Color(0.9, 1.0, 0.92, 0.7)
+		quad.material = mat
+		p.draw_pass_1 = quad
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.visibility_aabb = AABB(Vector3(-60, -10, -60), Vector3(120, 40, 120))
+	return p

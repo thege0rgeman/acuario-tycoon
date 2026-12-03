@@ -23,7 +23,8 @@ limpios en miniatura), Pocket City, Mini Motorways, Townscaper: maquetas pequeñ
 - **Cristal:** casi invisible, con borde (fresnel) turquesa claro `#9FF3EA`.
 - **Corales y peces:** colores puros y saturados (rosa `#FF6FA8`, violeta `#B07CFF`, verde menta `#4FE3B0`,
   naranja `#FF9A3C`, rojo fuego `#FF4A3D`, cian luminiscente `#3FF0FF`).
-- **Recursos (solo como acento):** Luz `#FFD23F`, Agua `#3FA9FF`, Electricidad `#FF8A2A`.
+- **Recursos (solo como acento):** Luz naranja cálido `#FF9A3C`, Agua `#3FA9FF`, Electricidad amarillo `#FFD23F`
+  (los mismos que los iconos del HUD; decisión de Jordi).
 - **UI:** fondo `#0B1E2D`, tarjetas `#12304A`, acento `#3FE0C5`, dinero `#FFC857`, aviso `#FF7A6B`.
 
 ## 3. Luz y cámara
@@ -69,6 +70,31 @@ semiesférica perfecta, más baja, con armazón fino y remate (escotilla y foco)
 hexagonales ni altas. La identidad de cada sala está en el color de acento, el interior, el atrezo del tejado
 y el tamaño. Excepciones: el **Túnel de cristal** (3) es un tubo de cristal rectangular con arcos metálicos, y
 el **Santuario** (15) es el mismo módulo, pero grande. El holograma de la sala siguiente usa esta misma forma.
+Retoques (decisión de Jordi): cristal limpio turquesa claro igual en todas (solo Medusas y Fosa tienen cristal
+propio; el acento va solo en la franja de la base); nervios girados medio paso para que ninguno quede en el centro,
+delante de la cámara; base de unos 0,6 m sobre el suelo de la sala y ojos de buey grandes.
+
+## 5b. Corales (vivos y bajo el agua)
+Siluetas que se distinguen por tier: **T1** matas blandas con pólipos · **T2** ramificado con puntas claras ·
+**T3** cerebro con surcos marcados · **T4** abanico de celosía fina · **T5** púas con las puntas encendidas ·
+**T6** bioluminiscente. En todos:
+- degradado de base oscura a puntas brillantes y contraluz suave, como si la luz los atravesara;
+- cáusticas de luz que se mueven por encima, vaivén con la corriente y pólipos que se abren y se cierran;
+- motas en suspensión y alguna burbuja alrededor de cada sala;
+- cada estrella se nota: más ramas (lóbulos, púas, abanicos) y más brillo.
+
+Nivel de detalle (LOD): de cerca, los corales de las salas próximas al centro de la cámara van con todo detalle;
+desde la vista general, versión simple con la misma silueta.
+
+## 5c. Equipos (se reconocen por la silueta y el color del recurso)
+- **Electricidad** (amarillo): turbina mareomotriz con las aspas girando dentro de una jaula entre dos pilonos,
+  cables y un anillo amarillo encendido.
+- **Agua** (azul): depuradora con un tanque transparente donde el agua gira, bomba, tuberías y burbujas.
+- **Luz** (naranja cálido): brazo articulado con foco y un cono de luz hasta el suelo.
+
+En los tres: piloto de estado (verde bien, ámbar necesita cuidados, rojo roto); la animación va más rápida cuanto
+más producen (aspas, remolino del agua, destellos del haz); el tier se nota: T1 sencillo y algo oxidado, T6 de alta
+tecnología con brillos y piezas extra.
 
 ## 6. Vida y ambiente
 - **Visitantes:** personitas que entran por la cúpula de entrada y recorren túneles y salas según los grupos
@@ -129,10 +155,11 @@ Estados de cada sala:
 - **Siguiente:** plano holográfico turquesa con la forma del módulo (§5), andamios, una grúa pequeña y barra de
   progreso. La sala se construye por fases según el progreso (decisión de Jordi):
   - 0-25 %: hueco, andamios y grúa.
-  - 25-50 %: base y suelo.
+  - 25-50 %: base y suelo (placas metálicas en anillos).
   - 50-75 %: los nervios se levantan uno a uno.
   - 75-99 %: paneles de cristal uno a uno e interior apagado.
   - 100 %: todo construido pero apagado, con un pulso de "lista".
+  - La obra nunca retrocede: guarda el máximo progreso alcanzado aunque baje el dinero (solo bajan las barras).
 
   Sin reconstruir mallas: cada pieza lleva su orden de construcción en el vértice y el shader la muestra al
   pasar el umbral (como las ventanas). El holograma solo dibuja lo que aún falta.

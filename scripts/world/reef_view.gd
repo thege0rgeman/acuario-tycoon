@@ -16,6 +16,7 @@ const Palette = preload("res://scripts/world/palette.gd")
 const ContactShadow = preload("res://scripts/world/contact_shadow.gd")
 const RoomThemes = preload("res://scripts/world/room_themes.gd")
 const Station = preload("res://scripts/world/station.gd")
+const Juice = preload("res://scripts/world/juice_view.gd")
 const PROP_SHADER = preload("res://assets/shaders/prop_anim.gdshader")
 
 const FOOTPRINT := 0.85        # parte del ancho de la ranura que ocupa el coral
@@ -44,6 +45,7 @@ var _rng := RandomNumberGenerator.new()
 var isolated_room := -1
 ## Nivel de detalle de los corales (LOD): con todo detalle de cerca y simples desde la vista general.
 const LOD_SIZE := 16.0             # tamaño de la cámara ortográfica por debajo del cual se ve el detalle
+var _pops: Dictionary = {}          # Vector2i(sala, ranura) -> [segundos, "drop" o "beat"] (ARTE.md §7)
 var _near: Dictionary = {}          # salas (índice) cuyos corales se ven con todo detalle
 const Ambience = preload("res://scripts/world/ambience.gd")
 
@@ -252,7 +254,19 @@ func _coral_of_tier(tier: int) -> String:
 
 
 func _slot_transform(r: int, s: int, d: Dictionary) -> Transform3D:
-	return Transform3D(Basis(Vector3.UP, float(d["yaw"])).scaled(d["scale"]), slot_world(r, s))
+	var xf := Transform3D(Basis(Vector3.UP, float(d["yaw"])).scaled(d["scale"]), slot_world(r, s))
+	var key := Vector2i(r, s)
+	if _pops.has(key):
+		# Respuesta al tocar (ARTE.md §7): cae y rebota al colocarlo, o late al subir de estrella
+		var c := Juice.pop_curve(float(_pops[key][0]), str(_pops[key][1]))
+		xf.basis = xf.basis.scaled(Vector3.ONE * maxf(c.x, 0.01))
+		xf.origin.y += c.y
+	return xf
+
+
+## El coral de la ranura cae y rebota ("drop") o late una vez ("beat").
+func pop_coral(r: int, s: int, kind: String) -> void:
+	_pops[Vector2i(r, s)] = [0.0, kind]
 
 
 ## Escribe la posición/tamaño de los corales (all = todos; si no, solo los que crecen).
@@ -275,6 +289,16 @@ func _bleach(health: float) -> float:
 
 func _process(delta: float) -> void:
 	_update_lod()
+	if not _pops.is_empty():
+		for key: Vector2i in _pops.keys():
+			_pops[key][0] = float(_pops[key][0]) + delta
+			var done := float(_pops[key][0]) > Juice.POP_TIME
+			if done:
+				_pops.erase(key)
+			if key.x < _slots.size() and key.y < (_slots[key.x] as Array).size():
+				var d: Dictionary = _slots[key.x][key.y]
+				if not d.is_empty() and _coral_mm.has(int(d["key"])):
+					(_coral_mm[int(d["key"])] as MultiMeshInstance3D).multimesh.set_instance_transform(int(d["index"]), _slot_transform(key.x, key.y, d))
 	if not _growing:
 		return
 	var t := clampf(delta * GROW_SPEED, 0.0, 1.0)

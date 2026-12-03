@@ -108,6 +108,15 @@ func open_tab(index: int) -> void:
 	for i in pages.size():
 		pages[i].visible = i == index
 		tabs[i].set_pressed_no_signal(i == index)
+	if not panel.visible:
+		# Entra deslizando desde abajo (0,25 s, ARTE.md §7)
+		panel.visible = true
+		var y := panel.position.y
+		panel.position.y = y + 160.0
+		panel.modulate.a = 0.0
+		var tw := panel.create_tween().set_parallel(true)
+		tw.tween_property(panel, "position:y", y, 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(panel, "modulate:a", 1.0, 0.18)
 	panel.visible = true
 	next_room_card.visible = false  # no se transparenta detrás del panel
 

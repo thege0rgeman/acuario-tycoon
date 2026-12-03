@@ -78,22 +78,35 @@ func show_coral(reef_index: int, slot_index: int) -> void:
 	_kind = "coral"
 	_reef = reef_index
 	_slot = slot_index
-	visible = true
+	_slide_in()
 	_refresh()
 
 
 func show_equipment(index: int) -> void:
 	_kind = "equipment"
 	_index = index
-	visible = true
+	_slide_in()
 	_refresh()
 
 
 func show_employee(employee_id: int) -> void:
 	_kind = "employee"
 	_index = employee_id
-	visible = true
+	_slide_in()
 	_refresh()
+
+
+## Entra deslizando desde abajo (0,25 s, ARTE.md §7) si estaba cerrado.
+func _slide_in() -> void:
+	if visible:
+		return
+	visible = true
+	var y := position.y
+	position.y = y + 90.0
+	modulate.a = 0.0
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(self, "position:y", y, 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(self, "modulate:a", 1.0, 0.2)
 
 
 func close() -> void:

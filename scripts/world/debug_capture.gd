@@ -101,6 +101,8 @@ func _run() -> void:
 		cam.size = shot[2]
 		cam.center_on(shot[1])
 		await _wait(2.5)
+		if str(shot[0]) == "medio" and OS.get_cmdline_user_args().has("--efectos"):
+			await _trigger_effects(_mid.x - 1)
 		_save(str(shot[0]))
 		if OS.get_cmdline_user_args().has("--desglose"):
 			await _breakdown(str(shot[0]))
@@ -271,3 +273,30 @@ func _breakdown(label: String) -> void:
 		(child as Node3D).visible = true
 		print("%s · %s: %d k" % [label, child.name, (full - without) / 1000])
 	await _wait(0.2)
+
+
+## --efectos: dispara la respuesta al tocar en una sala (ARTE.md §7) justo antes de la foto:
+## un pago de grupo, una estrella, un coral nuevo, un equipo roto y un mantenimiento.
+func _trigger_effects(r: int) -> void:
+	var slots: Array = GameState.reefs[r]["slots"]
+	for s in slots.size():
+		if (slots[s] as Dictionary).is_empty():
+			GameState.place_coral(r, s, "blando_comun" if DataLoader.corals().has("blando_comun") else DataLoader.corals().keys()[0])
+			break
+	for s in slots.size():
+		if not (slots[s] as Dictionary).is_empty() and GameState.coral_star_price(r, s) > 0.0:
+			GameState.upgrade_coral_star(r, s)
+			break
+	var grid: Node3D = _main.get_node("SandGrid")
+	var center: Vector3 = grid.reef_center(GameState.reefs[r]["cell"])
+	var near: Array[int] = []
+	for i in GameState.equipment.size():
+		if grid.cell_to_world(GameState.equipment[i]["cell"]).distance_to(center) < 8.0:
+			near.append(i)
+	if near.size() >= 2:
+		GameState.equipment[near[0]]["health"] = GameState.econ("health_floor")
+		GameState.equipment[near[1]]["health"] = 0.5
+		Events.sim_tick.emit(0.0)
+		GameState.maintain_equipment(near[1])
+	Events.group_finished.emit("escolares", 25000.0)
+	await _wait(0.85)

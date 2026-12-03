@@ -19,6 +19,7 @@ const PILOT_COLORS := [Color("#FF3B30"), Color("#FFB020"), Color("#4CE06A")]
 const LAMP_ON := Color(1.0, 0.8, 0.5, 1.0)
 const LAMP_OFF := Color(0.3, 0.3, 0.28, 0.0)
 const MAX_BUBBLES := 240
+const Juice = preload("res://scripts/world/juice_view.gd")
 
 var _shadows: MultiMeshInstance3D
 var grid: Node3D  # SandGrid
@@ -33,6 +34,10 @@ var _select: MeshInstance3D
 var _bubbles: GPUParticles3D
 var _bubble_key := ""
 var _selected: int = -1
+var _pops: Dictionary = {}       # casilla -> segundos desde que se colocó (cae y rebota, ARTE.md §7)
+var _smoke: GPUParticles3D       # humo de los equipos rotos
+var _sparks: GPUParticles3D      # chispas de los equipos rotos
+var _broken_key := ""
 var _time := 0.0
 
 
@@ -57,6 +62,10 @@ func setup(sand_grid: Node3D) -> void:
 	add_child(_select)
 	_bubbles = _make_bubbles()
 	add_child(_bubbles)
+	_smoke = _make_broken_fx(false)
+	add_child(_smoke)
+	_sparks = _make_broken_fx(true)
+	add_child(_sparks)
 	rebuild()
 	Events.equipment_changed.connect(rebuild)
 	Events.game_loaded.connect(rebuild)
@@ -164,6 +173,7 @@ func _mm(key: String) -> MultiMesh:
 
 func refresh() -> void:
 	var bubble_points: Array[Vector3] = []
+	var broken_points: Array[Vector3] = []
 	for i in _items.size():
 		if i >= GameState.equipment.size():
 			break
@@ -171,6 +181,9 @@ func refresh() -> void:
 		var item: Dictionary = _items[i]
 		var s := Models.scale_for(int(item["tier"]))
 		var base := Transform3D(Basis.from_scale(Vector3.ONE * s), grid.cell_to_world(e["cell"]))
+		if _pops.has(e["cell"]):
+			var c := Juice.pop_curve(float(_pops[e["cell"]]), "drop")
+			base = Transform3D(Basis.from_scale(Vector3.ONE * s * maxf(c.x, 0.01)), base.origin + Vector3(0, c.y, 0))
 		item["base"] = base
 		# Sombra de contacto (ARTE.md §3): sobre la plataforma, o sobre la arena (Cámara)
 		var y := ContactShadow.HEIGHT if item["res"] == "rest" else 0.17
@@ -195,7 +208,10 @@ func refresh() -> void:
 			tm.set_instance_custom_data(int(item["tank"]), Color(3.0 * float(item["speed"]), 0.0 if state == 0 else 1.0, 0, 0))
 		if item["res"] == "water" and state == 2:
 			bubble_points.append(base * Models.bubble_position(int(item["tier"])))
+		if state == 0:
+			broken_points.append(base.origin + Vector3(0, 0.75 * s, 0))
 	_update_bubbles(bubble_points)
+	_update_broken(broken_points)
 	if _selected >= 0 and _selected < _items.size() and _items[_selected].has("base"):
 		_select.mesh = Models.body(DataLoader.equipment_types()[_items[_selected]["type"]])
 		_select.transform = (_items[_selected]["base"] as Transform3D).scaled_local(Vector3.ONE * 1.04)
@@ -206,6 +222,12 @@ func refresh() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if not _pops.is_empty():
+		for cell: Vector2i in _pops.keys():
+			_pops[cell] = float(_pops[cell]) + delta
+			if float(_pops[cell]) > Juice.POP_TIME:
+				_pops.erase(cell)
+		refresh()
 	_update_turbines(delta)
 	_update_lights()
 
@@ -228,8 +250,11 @@ func _update_lights() -> void:
 			continue
 		var state := int(item["state"])
 		var on := state == 2 or (state == 1 and _flicker(float(item["seed"])))
-		# Piloto de estado y brillo del recurso (anillo, franjas), en los datos de la instancia
+		# Piloto de estado y brillo del recurso (anillo, franjas), en los datos de la instancia.
+		# Roto: el piloto rojo parpadea (se ve de lejos qué necesita cuidados)
 		var pilot: Color = PILOT_COLORS[state]
+		if state == 0 and fposmod(_time * 2.2 + float(item["seed"]), 1.0) > 0.5:
+			pilot = pilot * 0.12
 		_mm(str(item["g"]) + "body:" + str(item["type"])).set_instance_custom_data(int(item["body"]), Color(pilot.r, pilot.g, pilot.b, 1.0 if on else 0.0))
 		if int(item["bulb"]) < 0:
 			continue
@@ -282,6 +307,69 @@ func _update_bubbles(points: Array[Vector3]) -> void:
 	pm.emission_point_count = points.size()
 	_bubbles.amount = clampi(points.size() * 3, 3, MAX_BUBBLES)
 	_bubbles.emitting = true
+
+
+## El equipo colocado (o movido) en esa casilla cae y rebota (ARTE.md §7).
+func pop(cell: Vector2i) -> void:
+	_pops[cell] = 0.0
+
+
+## Humo (gris, sube despacio) o chispas (amarillas, saltan) de los equipos rotos: un solo sistema
+## de partículas para todos, que sale de los puntos de los equipos rotos.
+func _make_broken_fx(sparks: bool) -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.name = "Chispas" if sparks else "Humo"
+	p.lifetime = 0.7 if sparks else 2.6
+	p.amount = 8
+	p.emitting = false
+	p.visible = false
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_POINTS
+	pm.direction = Vector3.UP
+	pm.spread = 70.0 if sparks else 15.0
+	pm.initial_velocity_min = 1.2 if sparks else 0.25
+	pm.initial_velocity_max = 2.2 if sparks else 0.5
+	pm.gravity = Vector3(0, -3.0, 0) if sparks else Vector3(0, 0.15, 0)
+	pm.scale_min = 0.6
+	pm.scale_max = 1.2 if sparks else 2.2
+	pm.color_ramp = Juice.fade_ramp()
+	p.process_material = pm
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * (0.05 if sparks else 0.22)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color(1.0, 0.85, 0.35, 1.0) if sparks else Color(0.45, 0.5, 0.55, 0.45)
+	if sparks:
+		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	else:
+		mat.albedo_texture = Juice.soft_dot()
+	quad.material = mat
+	p.draw_pass_1 = quad
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.visibility_aabb = AABB(Vector3(-60, -5, -60), Vector3(120, 30, 120))
+	return p
+
+
+func _update_broken(points: Array[Vector3]) -> void:
+	var key := str(points)
+	if key == _broken_key:
+		return
+	_broken_key = key
+	for p: GPUParticles3D in [_smoke, _sparks]:
+		p.visible = not points.is_empty()
+		p.emitting = not points.is_empty()
+		if points.is_empty():
+			continue
+		var img := Image.create(points.size(), 1, false, Image.FORMAT_RGBF)
+		for i in points.size():
+			img.set_pixel(i, 0, Color(points[i].x, points[i].y, points[i].z))
+		var pm: ParticleProcessMaterial = p.process_material
+		pm.emission_point_texture = ImageTexture.create_from_image(img)
+		pm.emission_point_count = points.size()
+		p.amount = clampi(points.size() * (5 if p == _sparks else 4), 4, 120)
 
 
 ## Equipo bajo un punto de la pantalla (por su caja 3D), o -1.

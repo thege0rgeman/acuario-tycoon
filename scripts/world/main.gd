@@ -8,6 +8,7 @@ const Graphics = preload("res://scripts/world/graphics.gd")
 const Station = preload("res://scripts/world/station.gd")
 const StationLife = preload("res://scripts/world/station_life.gd")
 const SeaLife = preload("res://scripts/world/sea_life.gd")
+const JuiceView = preload("res://scripts/world/juice_view.gd")
 
 enum Mode { NONE, PLACE_CORAL, PLACE_EQUIPMENT, MOVE_EQUIPMENT }
 
@@ -50,6 +51,11 @@ func _ready() -> void:
 	sea.name = "SeaLife"
 	add_child(sea)
 	sea.setup(sand_grid)
+	# Respuesta al tocar: caídas con rebote, burbujas, destellos, "+X" dorado, estrellitas, chispas (ARTE.md §7)
+	var juice: Node3D = JuiceView.new()
+	juice.name = "Juice"
+	add_child(juice)
+	juice.setup(sand_grid, reef_view, equipment_view)
 	hud.coral_selected.connect(start_placing_coral)
 	hud.equipment_selected.connect(start_placing_equipment)
 	hud.move_requested.connect(start_moving_equipment)

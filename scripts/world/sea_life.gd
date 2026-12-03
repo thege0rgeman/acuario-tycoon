@@ -21,9 +21,9 @@ const DRIFT_SHADER = preload("res://assets/shaders/drift.gdshader")
 const FISH_SHADER = preload("res://assets/shaders/fish.gdshader")
 const PROP_SHADER = preload("res://assets/shaders/prop_anim.gdshader")
 
-const PER_GROUP := 5          # personitas por grupo activo
+const PER_GROUP := 8          # personitas por grupo activo
 const MAX_VISITORS := 70
-const VISITOR_SIZE := 2.5     # chibi: cabeza grande; se distinguen en la vista intermedia
+const VISITOR_SIZE := 3.75    # chibi: cabeza grande; se distinguen en la vista intermedia
 const SUB_CYCLE := 48.0       # s entre llegadas del submarino de suministros
 const WRECK := Vector3(9.5, 54.0, 0.0)  # pecio: (u, v, altura) al pie del macizo, junto a la fosa
 const BIG_BOX := AABB(Vector3(-90, -5, -90), Vector3(180, 50, 180))
@@ -75,6 +75,12 @@ func _build_visitors() -> void:
 	var dark := Color("#2A2F3A")
 	dark.a = 0.0
 	var mark := Color(1, 1, 1, 1)  # camiseta y gorra: color del grupo
+	# Sombra de contacto: disco oscuro pegado al suelo (COLOR.a = 0,5: el shader no la mueve)
+	var shade := Color(0.02, 0.05, 0.08, 0.5)
+	for k in 8:
+		var a1 := TAU * k / 8.0
+		var a2 := TAU * (k + 1) / 8.0
+		lp.tri_facing(Vector3(0, 0.004, 0), Vector3(cos(a1) * 0.085, 0.004, sin(a1) * 0.085), Vector3(cos(a2) * 0.085, 0.004, sin(a2) * 0.085), shade, Vector3.UP)
 	for side in [-1.0, 1.0]:
 		lp.box(Vector3(side * 0.024, 0.035, 0), Vector3(0.032, 0.07, 0.036), dark)
 	lp.cylinder(Vector3(0, 0.065, 0), Vector3(0, 0.16, 0), 0.05, 0.04, mark, 5)
@@ -140,17 +146,21 @@ func _refresh_visitors() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
 	for k in mm.instance_count:
-		var g: Dictionary = GameState.active_groups[k / PER_GROUP]
+		var gi := k / PER_GROUP
+		var g: Dictionary = GameState.active_groups[gi]
+		# Cada grupo va junto por 3 salas (el primero, desde la Cúpula de entrada)
+		var home: int = rooms[(gi * 5 + rng.randi() % 3 * 2) % rooms.size()]
 		var col := Color(str((groups.get(str(g.get("type", "")), {}) as Dictionary).get("color", "#FFC857")))
+		col = Color.from_hsv(col.h, clampf(col.s * 1.35 + 0.1, 0.0, 1.0), clampf(col.v * 1.1 + 0.1, 0.0, 1.0))  # colores vivos
 		var wk := {}
 		var kind := k % 5  # 0, 1: dentro de la sala · 2, 3: bahías y paseo delantero · 4: pasillos
 		if kind >= 2 and (kind < 4 or not paths.is_empty()):
-			var p: Array = walks[rng.randi() % walks.size()] if kind < 4 else paths[rng.randi() % paths.size()]
+			var p: Array = walks[rooms.find(home) * 4 + rng.randi() % 4] if kind < 4 else paths[rng.randi() % paths.size()]
 			var a: Vector3 = p[0]
 			var b: Vector3 = p[1]
 			wk = {"ring": false, "a": a, "b": b, "len": a.distance_to(b), "v": rng.randf_range(0.35, 0.55), "t0": rng.randf() * 100.0}
 		else:
-			var r: int = rooms[rng.randi() % rooms.size()]
+			var r: int = home
 			var cell: Vector2i = GameState.reefs[r]["cell"]
 			var c: Vector3 = grid.reef_center(cell)
 			var rt: Dictionary = DataLoader.reef_types().get(str(GameState.reefs[r]["type"]), {})
@@ -259,7 +269,7 @@ func _build_drifters() -> void:
 		var u := rng.randf_range(-10.0, 10.0)
 		var ground := _terrace_height(v)
 		var dir := Station.U_AXIS * (1.0 if i % 2 == 0 else -1.0)
-		var y := ground + rng.randf_range(4.0, 6.5)  # por delante de la terraza, sobre las cúpulas
+		var y := ground + rng.randf_range(7.0, 8.5)  # por encima de las cúpulas (no tapan las bahías)
 		if i % 3 == 2:
 			# En diagonal o cuesta abajo: más alto, por encima de todo
 			dir = ((Station.V_AXIS if i % 6 == 2 else -Station.V_AXIS) + Station.U_AXIS * rng.randf_range(-0.6, 0.6)).normalized()
@@ -267,10 +277,10 @@ func _build_drifters() -> void:
 		var speed := rng.randf_range(1.0, 1.4)  # m/s: despacio
 		var path := [u, v, y, dir, speed / 140.0, float(i) / n + rng.randf_range(0.0, 0.03)]
 		if i % 3 == 1:
-			path.append(rng.randf_range(1.8, 2.3))
+			path.append(rng.randf_range(1.8, 2.3) * 0.75)
 			mantas.append(path)
 		else:
-			path.append(rng.randf_range(1.4, 1.7))
+			path.append(rng.randf_range(1.4, 1.7) * 0.75)
 			turtles.append(path)
 	_drift_group("Tortugas", _turtle_mesh(), turtles, {"flap_amount": 0.55, "flap_speed": 1.2, "wing_from": 0.22})
 	_drift_group("Mantas", _manta_mesh(), mantas, {"flap_amount": 0.32, "flap_speed": 1.0, "wing_from": 0.18})

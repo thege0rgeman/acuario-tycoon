@@ -117,7 +117,7 @@ tecnología con brillos y piezas extra.
 - Las algas y los corales se mecen con la corriente.
 
 Hecho (V3, `scripts/world/sea_life.gd`; solo lee GameState, todo en pocas MultiMesh y animado en la GPU):
-- **Visitantes:** 5 personitas chibi (cabeza grande, se distinguen en la vista intermedia) por grupo activo
+- **Visitantes:** 8 personitas chibi (cabeza grande, se distinguen en la vista intermedia) por grupo activo
   (máx. 70), con camiseta y gorra del color de su grupo (`color` de data/visitors.json); dan vueltas dentro de
   las salas abiertas, pasean por el paseo y las bahías de delante de cada sala y van y vienen por los pasillos.
 - **Submarino de suministros** (naranja): cada 48 s llega al muelle del Centro de buceo (o a la torre si aún no
@@ -138,6 +138,13 @@ Hecho (V3, `scripts/world/sea_life.gd`; solo lee GameState, todo en pocas MultiM
 - Abrir sala: la obra ya está construida; al abrirla, ¡pum!: luces, caen los andamios, destello, burbujas, ventanas en cadena y la cámara viaja (§10b).
 - Botones: se hunden al pulsar; los paneles entran deslizando con easing (0,25 s).
 - Mantenimiento hecho: chispa verde sobre el objeto.
+- Equipo roto: humo gris y chispas amarillas encima, y su piloto rojo parpadea.
+
+Hecho (V4, `scripts/world/juice_view.gd`; solo escucha Events y lee GameState): la caída con rebote y el latido
+los dibujan reef_view y equipment_view; los "+$" de los pagos que llegan juntos (0,6 s) salen en uno solo por
+sala y nunca hay más de 4 a la vez; humo y chispas de los equipos rotos, un sistema de partículas para todos.
+Visitantes (§6): chibi grandes con colores vivos y sombra de contacto; cada grupo va junto por 3 salas
+(el primero, desde la Cúpula de entrada), 8 personitas por grupo.
 
 ## 8. UI
 - Tarjetas con degradado vertical sutil, esquinas 24 px, sombra suave; separaciones generosas.

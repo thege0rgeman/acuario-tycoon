@@ -21,6 +21,7 @@ var _progress := -1.0  # --progreso=0.6: obra de la sala siguiente a ese progres
 var _only_rooms := false  # --solo-salas: con --salas, sin la vista general
 var _only_general := false  # --general: solo la vista general (y, con --salas, sus primeros planos)
 var _zoom := 46.0  # --zoom=70: tamaño de la cámara en la vista general
+var _mid := Vector2i.ZERO  # --medio=5:22: vista intermedia centrada en la sala 5 con cámara de 22
 
 
 func _ready() -> void:
@@ -39,6 +40,9 @@ func _ready() -> void:
 			_progress = float(arg.substr(11))
 		elif arg.begins_with("--zoom="):
 			_zoom = float(arg.substr(7))
+		elif arg.begins_with("--medio="):
+			var mp := arg.substr(8).split(":")
+			_mid = Vector2i(int(mp[0]), int(mp[1]) if mp.size() > 1 else 22)
 		elif arg == "--general":
 			_only_general = true
 		elif arg == "--solo-salas":
@@ -89,12 +93,17 @@ func _run() -> void:
 		for n: int in _close:
 			var c: Array = GameState.room_data(n)["reef_cell"]
 			shots.append(["sala%d" % n, grid.reef_center(Vector2i(int(c[0]), int(c[1]))), 11.0])
+	if _mid.x > 0:
+		var mc: Array = GameState.room_data(_mid.x)["reef_cell"]
+		shots.append(["medio", grid.reef_center(Vector2i(int(mc[0]), int(mc[1]))), float(_mid.y)])
 	var fps: Array[String] = []
 	for shot: Array in shots:
 		cam.size = shot[2]
 		cam.center_on(shot[1])
 		await _wait(2.5)
 		_save(str(shot[0]))
+		if OS.get_cmdline_user_args().has("--desglose"):
+			await _breakdown(str(shot[0]))
 		fps.append("%s: %d FPS (%.1f ms) · %d llamadas de dibujo · %d k triángulos" % [shot[0], Engine.get_frames_per_second(),
 			1000.0 / maxf(1.0, Engine.get_frames_per_second()),
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
@@ -169,6 +178,8 @@ func _count_triangles() -> void:
 		totals[detail] = int(totals.get(detail, 0)) + tris
 		if gi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 			casters += tris
+			if tris >= 500:
+				print("  sombra: %s/%s %d" % [top.name, str(gi.get_path()).get_file(), tris])
 	var sum := 0
 	for k: String in totals:
 		if not k.begins_with(" "):
@@ -246,3 +257,17 @@ func _test_state(rooms: int) -> Dictionary:
 	return {"money": 1e9, "reefs": reefs, "active_groups": groups, "equipment": equipment, "staff": staff, "next_staff_id": 7,
 		"rooms_open": rooms, "room_levels": [4, 4, 3, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1].slice(0, rooms),
 		"workshop_unlocked": true, "workshop_seen": true, "popularity": 50}
+
+
+## --desglose: triángulos del fotograma que aporta cada parte del mundo (ocultándola un momento).
+func _breakdown(label: String) -> void:
+	var full := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+	for child in _main.get_children():
+		if not child is Node3D or not (child as Node3D).visible:
+			continue
+		(child as Node3D).visible = false
+		await _wait(0.2)
+		var without := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+		(child as Node3D).visible = true
+		print("%s · %s: %d k" % [label, child.name, (full - without) / 1000])
+	await _wait(0.2)

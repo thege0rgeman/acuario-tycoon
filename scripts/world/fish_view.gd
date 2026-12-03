@@ -10,13 +10,13 @@ const DataLoader = preload("res://scripts/core/data_loader.gd")
 const LowPoly = preload("res://scripts/world/lowpoly.gd")
 const FISH_SHADER = preload("res://assets/shaders/fish.gdshader")
 
-const MAX_FISH := 240          # límite total (móviles de gama media)
-const MAX_PER_GROUP := 18      # por especie y arrecife
-const FISH_PER_CORAL := 2.5
+const MAX_FISH := 250          # límite total (móviles de gama media)
+const MAX_PER_GROUP := 22      # por especie y arrecife
+const FISH_PER_CORAL := 2.8
 const REFRESH_SECONDS := 4.0   # la salud cambia despacio: se recalcula cada pocos segundos
-const FISH_SIZE := 0.8         # pequeños: nadan entre los corales sin taparlos
+const FISH_SIZE := 1.04        # pequeños: nadan entre los corales sin taparlos
 const WILD_SCHOOL := 9         # peces de cada banco "salvaje" que nada entre las cúpulas
-const LOD_SIZE := 24.0         # igual que los corales (reef_view.gd)
+const LOD_SIZE := 16.0         # igual que los corales (reef_view.gd)
 const NEAR_KEY := 1000         # claves de las MultiMesh detalladas: 1000 + sala*10 + tier
 
 ## Especie por tier (ARTE.md §5d): tamaño, forma del cuerpo, colores y dibujo propios.
@@ -101,7 +101,7 @@ func _update_lod() -> void:
 	var near := {}
 	if cam.size < LOD_SIZE:
 		var focus: Vector3 = cam.get("focus") if cam.get("focus") != null else Vector3.ZERO
-		var reach := cam.size * 0.7
+		var reach := cam.size * 0.3  # solo la sala del centro (y alguna pegada)
 		for r in GameState.reefs.size():
 			var c: Vector3 = grid.reef_center(GameState.reefs[r]["cell"])
 			if Vector2(c.x - focus.x, c.z - focus.z).length() < reach:

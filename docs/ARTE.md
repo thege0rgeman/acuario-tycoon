@@ -79,7 +79,7 @@ hotel). El cartel de la entrada va a un lado de la base, nunca delante de los co
 
 ## 5b. Corales (vivos y bajo el agua)
 Siluetas que se distinguen por tier: **T1** matas blandas con pólipos · **T2** ramificado con puntas claras ·
-**T3** cerebro con surcos muy marcados (crestas claras, surcos casi negros) · **T4** abanico de celosía fina · **T5** púas con las puntas encendidas ·
+**T3** cerebro con crestas sinuosas con volumen (geometría) y surcos hondos casi negros · **T4** abanico de celosía fina · **T5** púas con las puntas encendidas ·
 **T6** bioluminiscente. En todos:
 - degradado de base oscura a puntas brillantes y contraluz suave, como si la luz los atravesara;
 - cáusticas de luz que se mueven por encima, vaivén con la corriente y pólipos que se abren y se cierran;
@@ -95,7 +95,8 @@ distinguen: **T1** pez payaso (naranja con tres bandas blancas de borde negro) �
 "paleta" negra y cola amarilla) · **T3** pez ángel (disco alto amarillo con rayas azules y aletas largas) ·
 **T4** pez globo (bola con motas, vientre claro y púas) · **T5** pez león (franjas rojas y blancas, púas y
 pectorales en abanico) · **T6** luminoso de profundidad (oscuro, con hileras de fotóforos y ojo que brillan).
-Nadan en bancos a la altura de los corales, entre ellos, no por encima. LOD como los corales.
+Nadan en bancos a la altura de los corales, entre ellos, no por encima. LOD como los corales: el detalle
+solo con la cámara de cerca (una sala), no en la vista intermedia.
 
 ## 5c. Equipos (se reconocen por la silueta y el color del recurso)
 - **Electricidad** (amarillo): turbina mareomotriz con las aspas girando dentro de una jaula entre dos pilonos,
@@ -114,6 +115,18 @@ tecnología con brillos y piezas extra.
 - **Fauna exterior ocasional:** tortuga, manta raya, tiburón ballena lejano, banco grande de sardinas.
 - **Fondo:** bosques de kelp en los bordes, rocas, un barco hundido lejano, partículas de plancton, rayos de sol.
 - Las algas y los corales se mecen con la corriente.
+
+Hecho (V3, `scripts/world/sea_life.gd`; solo lee GameState, todo en pocas MultiMesh y animado en la GPU):
+- **Visitantes:** 5 personitas por grupo activo (máx. 70), con camiseta y gorra del color de su grupo
+  (`color` de data/visitors.json); dan vueltas dentro de las salas abiertas y van y vienen junto a los pasillos.
+- **Submarino de suministros** (naranja): cada 48 s llega al muelle del Centro de buceo (o a la torre si aún no
+  está abierto), descarga una caja y se va.
+- **Fauna por fuera:** 5 tortugas y 3 mantas que cruzan despacio a distintas alturas; tres bancos salvajes que
+  rodean el macizo; la ballena del Santuario.
+- **Pecio** escorado al pie del macizo (abajo a la izquierda de la fosa), con mástil roto, algas que se mecen,
+  corales pequeños y su banco de peces.
+- **Partículas:** nieve marina que cae sobre todo el macizo y burbujas que suben de las grietas del acantilado.
+- Siempre hay al menos 5 cosas moviéndose en pantalla (peces, nieve, burbujas, fauna, visitantes, submarino).
 
 ## 7. Respuesta (juice)
 - Comprar/colocar: el objeto cae y rebota (escala 0 → 1,15 → 1), anillo de burbujas y destello.

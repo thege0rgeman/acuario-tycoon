@@ -7,6 +7,7 @@ const DataLoader = preload("res://scripts/core/data_loader.gd")
 const Graphics = preload("res://scripts/world/graphics.gd")
 const Station = preload("res://scripts/world/station.gd")
 const StationLife = preload("res://scripts/world/station_life.gd")
+const SeaLife = preload("res://scripts/world/sea_life.gd")
 
 enum Mode { NONE, PLACE_CORAL, PLACE_EQUIPMENT, MOVE_EQUIPMENT }
 
@@ -44,6 +45,11 @@ func _ready() -> void:
 	life.name = "StationLife"
 	add_child(life)
 	life.setup(sand_grid, reef_view, camera)
+	# Vida alrededor: visitantes, submarino de suministros, fauna, pecio y partículas (ARTE.md §6)
+	var sea: Node3D = SeaLife.new()
+	sea.name = "SeaLife"
+	add_child(sea)
+	sea.setup(sand_grid)
 	hud.coral_selected.connect(start_placing_coral)
 	hud.equipment_selected.connect(start_placing_equipment)
 	hud.move_requested.connect(start_moving_equipment)

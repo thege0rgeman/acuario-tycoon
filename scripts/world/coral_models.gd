@@ -155,8 +155,8 @@ static func _polyp(b: Build, p: Vector3, nrm: Vector3, size: float, c: Color) ->
 static func _soft(b: Build, c: Color) -> void:
 	var lp := b.lp
 	var rng := b.rng
-	lp.sphere(Vector3(0, 0.2, 0), Vector3(0.38, 0.24, 0.38), _col(c, -0.35, 0.1), 8 if b.d else 6, 3, 0.03, 1)
-	var lobes := 8 if b.d else 5
+	lp.sphere(Vector3(0, 0.2, 0), Vector3(0.38, 0.24, 0.38), _col(c, -0.35, 0.1), 8 if b.d else 5, 3, 0.03, 1)
+	var lobes := 8 if b.d else 4
 	for i in lobes + 5:
 		var need := maxi(0, i - lobes + 1)  # 5 lóbulos más, uno por estrella
 		if need > 0 and not b.d and need % 2 == 1:
@@ -218,10 +218,12 @@ static func _staghorn(b: Build, c: Color) -> void:
 ## T3 cerebro: cúpula achatada con surcos sinuosos hundidos (relieve de verdad con detalle).
 static func _brain(b: Build, c: Color) -> void:
 	var lp := b.lp
-	var rings := 9 if b.d else 5
-	var segs := 22 if b.d else 12
+	var rings := 11 if b.d else 5
+	var segs := 28 if b.d else 12
+	# Crestas sinuosas (meandros) de un cerebro de verdad: con volumen en la geometría
 	var groove := func(p: Vector3) -> float:
-		return sin(p.x * 26.0 + sin(p.z * 15.0) * 2.6 + p.y * 9.0)
+		return sin(p.x * 13.0 + sin(p.z * 8.0) * 2.2 + p.y * 5.0)
+	var amp := 0.15 if b.d else 0.08
 	var pts: Array = []
 	for i in rings + 1:
 		var phi := PI / 2.0 * i / rings
@@ -229,10 +231,11 @@ static func _brain(b: Build, c: Color) -> void:
 		for j in segs:
 			var a := TAU * j / segs
 			var p := Vector3(cos(a) * cos(phi) * 0.5, 0.05 + sin(phi) * 0.42, sin(a) * cos(phi) * 0.5)
-			if b.d and i > 0 and i < rings:
-				# Surco: hunde el punto hacia el centro donde la onda es negativa
+			if i > 0 and i < rings:
+				# Cresta redondeada y surco estrecho y hondo: sqrt de la onda (0..1)
 				var g: float = groove.call(p)
-				p = Vector3(0, 0.05, 0) + (p - Vector3(0, 0.05, 0)) * (1.0 - 0.12 * smoothstep(0.0, -0.8, g))
+				var ridge := sqrt(clampf(0.5 + 0.5 * g, 0.0, 1.0))
+				p = Vector3(0, 0.05, 0) + (p - Vector3(0, 0.05, 0)) * (1.0 - amp + amp * ridge)
 			row.append(p)
 		pts.append(row)
 	var apex := Vector3(0, 0.47, 0)
@@ -245,7 +248,11 @@ static func _brain(b: Build, c: Color) -> void:
 				var center: Vector3 = (t[0] + t[1] + t[2]) / 3.0
 				var g: float = groove.call(center)
 				# Surcos con mucho contraste: crestas claras y surcos casi negros, algo más fríos
-				var col := _col(c, 0.38, 0.95) if g > 0.0 else _col(c.lerp(Color("#1A2236"), 0.35), -0.72, 0.0)
+				var col := _col(c, 0.38, 0.95)
+				if g < -0.35:
+					col = _col(c.lerp(Color("#1A2236"), 0.35), -0.72, 0.0)
+				elif g < 0.25:
+					col = _col(c, -0.25, 0.4)  # ladera de la cresta
 				var out := center - Vector3(0, 0.0, 0)
 				out.y = maxf(out.y, 0.1)
 				lp.tri_facing(t[0], t[1], t[2], col, out)

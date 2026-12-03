@@ -43,7 +43,7 @@ var _rng := RandomNumberGenerator.new()
 ## pocas mallas para toda la Estación (menos llamadas de dibujo).
 var isolated_room := -1
 ## Nivel de detalle de los corales (LOD): con todo detalle de cerca y simples desde la vista general.
-const LOD_SIZE := 24.0             # tamaño de la cámara ortográfica por debajo del cual se ve el detalle
+const LOD_SIZE := 16.0             # tamaño de la cámara ortográfica por debajo del cual se ve el detalle
 var _near: Dictionary = {}          # salas (índice) cuyos corales se ven con todo detalle
 const Ambience = preload("res://scripts/world/ambience.gd")
 
@@ -463,7 +463,7 @@ func _update_lod() -> void:
 	var near := {}
 	if cam.size < LOD_SIZE:
 		var focus: Vector3 = cam.get("focus") if cam.get("focus") != null else Vector3.ZERO
-		var reach := cam.size * 0.7
+		var reach := cam.size * 0.3  # solo la sala del centro (y alguna pegada)
 		for r in GameState.reefs.size():
 			var c := _room_center(GameState.reefs[r]["cell"])
 			if Vector2(c.x - focus.x, c.z - focus.z).length() < reach:

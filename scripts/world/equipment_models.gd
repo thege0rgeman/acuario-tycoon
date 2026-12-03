@@ -253,6 +253,16 @@ static func _glow(c: Color) -> Color:
 
 ## Electricidad: turbina mareomotriz dentro de una jaula entre dos pilonos, con cables y un anillo
 ## amarillo encendido.
+## Tramo de anillo plano (de p1 a p2, de radio r y medio ancho w) que mira hacia `face`.
+static func _ring_quad(lp: LowPoly, c: Vector3, p1: Vector3, p2: Vector3, r: float, w: float, col: Color, face: Vector3) -> void:
+	var i1 := c + p1 * (r - w) / r
+	var o1 := c + p1 * (r + w) / r
+	var i2 := c + p2 * (r - w) / r
+	var o2 := c + p2 * (r + w) / r
+	lp.tri_facing(i1, o1, o2, col, face)
+	lp.tri_facing(i1, o2, i2, col, face)
+
+
 static func _generator(lp: LowPoly, tier: int, m: Color, color: Color, accent: Color) -> void:
 	var hub := hub_position(tier)
 	var r := cage_radius(tier)
@@ -272,8 +282,9 @@ static func _generator(lp: LowPoly, tier: int, m: Color, color: Color, accent: C
 		var a2 := TAU * (i + 1) / seg
 		var p1 := q * cos(a1) * r + Vector3.UP * sin(a1) * r
 		var p2 := q * cos(a2) * r + Vector3.UP * sin(a2) * r
-		lp.cylinder(hub - ax * 0.12 + p1, hub - ax * 0.12 + p2, 0.025, 0.025, m, 3)
-		lp.cylinder(hub + ax * 0.14 + p1, hub + ax * 0.14 + p2, 0.03, 0.03, _glow(accent), 3)
+		# Anillos planos de cara a la cámara (como tubos, pero con 2 triángulos por tramo)
+		_ring_quad(lp, hub - ax * 0.12, p1, p2, r, 0.025, m, ax)
+		_ring_quad(lp, hub + ax * 0.14, p1, p2, r, 0.032, _glow(accent), ax)
 		if i % 3 == 0:
 			lp.cylinder(hub - ax * 0.12 + p1, hub + ax * 0.14 + p1, 0.018, 0.018, m.darkened(0.2), 3)
 	# Rejilla de la jaula por delante (dos barras finas en cruz)

@@ -19,36 +19,28 @@ const WOOD := Color("#8A6A4F")
 const DARK := Color("#2A333B")
 const SKIN := Color("#F2C7A5")
 
-## Sala -> acento y forma de la cúpula (ver Diorama.dome_basis)
+## Sala -> color de acento (el módulo es el mismo para todas: Diorama.module())
 const THEMES := {
-	1: {"name": "Cúpula de entrada", "accent": Color("#FFC857"), "dome": {}},
-	2: {"name": "Arrecife somero", "accent": Color("#FF9A6B"), "dome": {"h": 0.7, "r": 1.04}, "floor": Color("#D9CFAE")},
-	3: {"name": "Túnel de cristal", "accent": Color("#3FF0FF"), "dome": {"h": 0.6, "stretch": Vector2(1.12, 0.92), "yaw": 45.0, "ribs": 10}},
-	4: {"name": "Laboratorio de biología", "accent": Color("#E6F4FF"), "dome": {"seg": 6, "rings": 3, "ribs": 6, "rib_w": 0.03}},
-	5: {"name": "Planta depuradora", "accent": Color("#3FA9FF"), "dome": {"h": 0.85}},
-	6: {"name": "Criadero de corales", "accent": Color("#B07CFF"), "dome": {"h": 0.9}},
-	7: {"name": "Sala de medusas", "accent": Color("#7C6BFF"), "dome": {"h": 1.5, "r": 0.96, "ribs": 8}, "glass": Color("#3A3F8F"), "floor": Color("#3C3F5C"), "light": [Color("#8A7CFF"), 1.2]},
-	8: {"name": "Central mareomotriz", "accent": Color("#FF8A2A"), "dome": {"h": 0.72, "top": {"r": 0.5, "h": 0.5}}},
-	9: {"name": "Cueva de pulpos", "accent": Color("#FF4FA0"), "dome": {"h": 0.8}, "floor": Color("#5A514C")},
-	10: {"name": "Restaurante submarino", "accent": Color("#FFB347"), "dome": {"h": 0.85, "r": 1.04, "ribs": 12, "rib_w": 0.045}},
-	11: {"name": "Tienda de recuerdos", "accent": Color("#8BE05F"), "dome": {"h": 0.95}},
-	12: {"name": "Fosa abisal", "accent": Color("#2CE6D6"), "dome": {"h": 1.0}, "glass": Color("#123047"), "floor": Color("#1E2428"), "dark": true, "light": [Color.WHITE, -2.5]},
-	13: {"name": "Centro de buceo", "accent": Color("#FFD23F"), "dome": {"h": 0.8}},
-	14: {"name": "Hotel submarino", "accent": Color("#C9A253"), "dome": {"h": 0.95}},
-	15: {"name": "Santuario de ballenas", "accent": Color("#5FA8FF"), "dome": {"h": 1.35, "r": 1.12, "seg": 24, "ribs": 8}},
+	1: {"name": "Cúpula de entrada", "accent": Color("#FFC857")},
+	2: {"name": "Arrecife somero", "accent": Color("#FF9A6B"), "floor": Color("#D9CFAE")},
+	3: {"name": "Túnel de cristal", "accent": Color("#3FF0FF")},
+	4: {"name": "Laboratorio de biología", "accent": Color("#E6F4FF")},
+	5: {"name": "Planta depuradora", "accent": Color("#3FA9FF")},
+	6: {"name": "Criadero de corales", "accent": Color("#B07CFF")},
+	7: {"name": "Sala de medusas", "accent": Color("#7C6BFF"), "glass": Color("#3A3F8F"), "floor": Color("#3C3F5C"), "light": [Color("#8A7CFF"), 1.2]},
+	8: {"name": "Central mareomotriz", "accent": Color("#FF8A2A")},
+	9: {"name": "Cueva de pulpos", "accent": Color("#FF4FA0"), "floor": Color("#5A514C")},
+	10: {"name": "Restaurante submarino", "accent": Color("#FFB347")},
+	11: {"name": "Tienda de recuerdos", "accent": Color("#8BE05F")},
+	12: {"name": "Fosa abisal", "accent": Color("#2CE6D6"), "glass": Color("#123047"), "floor": Color("#1E2428"), "dark": true, "light": [Color.WHITE, -2.5]},
+	13: {"name": "Centro de buceo", "accent": Color("#FFD23F")},
+	14: {"name": "Hotel submarino", "accent": Color("#C9A253")},
+	15: {"name": "Santuario de ballenas", "accent": Color("#5FA8FF")},
 }
 
 
 static func theme(room: int) -> Dictionary:
 	return THEMES.get(room, THEMES[1])
-
-
-## Forma de la cúpula con el anillo de la base del color de acento.
-static func dome_shape(room: int) -> Dictionary:
-	var t := theme(room)
-	var shape: Dictionary = (t["dome"] as Dictionary).duplicate()
-	shape["ring"] = (t["accent"] as Color).darkened(0.15)
-	return shape
 
 
 ## Tinte del cristal: el turquesa de la paleta teñido con el acento (o el propio de la sala).
@@ -60,11 +52,10 @@ static func glass_tint(room: int) -> Color:
 ## Construye el atrezo de la sala `room` con su roca centrada en `center` y la cara de arriba a `top`.
 static func build(room: int, center: Vector3, top: float, props: LowPoly, glow: LowPoly, parent: Node3D) -> void:
 	var t := theme(room)
-	var ctx := {"c": center, "top": top, "p": props, "g": glow, "n": parent, "a": t["accent"], "room": room}
+	var ctx := {"c": center, "top": top, "p": props, "g": glow, "n": parent, "a": t["accent"], "room": room,
+		"wall": Diorama.wall_top(room, top)}
 	if t.has("floor"):
 		_floor(ctx, t["floor"])
-	# Anillo luminoso del color de acento en la base de la cúpula: se reconoce la sala de lejos
-	_accent_ring(ctx, dome_shape(room))
 	if t.has("light"):
 		var l := OmniLight3D.new()
 		l.light_color = t["light"][0]
@@ -104,6 +95,11 @@ static func _dome_at(ctx: Dictionary, x: float, y: float, z: float) -> Vector3:
 	return (ctx["c"] as Vector3) + Station.basis() * Vector3(x, y, z)
 
 
+## Punto sobre el cristal del módulo en (x, z), subido `dy`: atrezo del tejado.
+static func _roof(ctx: Dictionary, x: float, z: float, dy: float = 0.0) -> Vector3:
+	return _dome_at(ctx, x, Diorama.roof_at(int(ctx["room"]), float(ctx["top"]), x, z) + dy, z)
+
+
 ## Lámina fina que tiñe la cara de arriba de la roca (arena clara, roca oscura...).
 static func _floor(ctx: Dictionary, col: Color) -> void:
 	var lp: LowPoly = ctx["p"]
@@ -121,16 +117,6 @@ static func _person(lp: LowPoly, base: Vector3, body: Color, s: float = 1.0, hat
 	lp.sphere(base + Vector3(0, 0.23 * s, 0), Vector3.ONE * 0.075 * s, SKIN, 6, 3)
 	if hat.a > 0.0:
 		lp.cylinder(base + Vector3(0, 0.28 * s, 0), base + Vector3(0, 0.33 * s, 0), 0.07 * s, 0.06 * s, hat, 6)
-
-
-static func _accent_ring(ctx: Dictionary, shape: Dictionary) -> void:
-	var b := Diorama.dome_basis(shape)
-	var c: Vector3 = ctx["c"]
-	var n := 16
-	for i in n:
-		var a1 := TAU * i / n
-		var a2 := TAU * (i + 1) / n
-		(ctx["g"] as LowPoly).cylinder(c + b * Vector3(cos(a1), 0.035, sin(a1)), c + b * Vector3(cos(a2), 0.035, sin(a2)), 0.06, 0.06, ctx["a"], 3)
 
 
 ## Nodo animado con su propia malla (pivote en `pivot`).
@@ -163,7 +149,7 @@ static func _entrance(ctx: Dictionary) -> void:
 	var lp: LowPoly = ctx["p"]
 	var a: Color = ctx["a"]
 	var b := Station.basis()
-	var front := _dome_at(ctx, 0.0, 0.0, 2.5)  # delante, hacia la cámara
+	var front := _dome_at(ctx, 0.0, 0.0, 2.8)  # delante de la base, hacia la cámara
 	for side in [-1.0, 1.0]:
 		var foot := front + b * Vector3(side * 0.75, 0, 0)
 		lp.cylinder(foot, foot + Vector3(0, 1.3, 0), 0.12, 0.1, Palette.METAL, 6)
@@ -248,7 +234,7 @@ static func _lab(ctx: Dictionary) -> void:
 	lp.box(_at(ctx, 1.35, -1.85, 0.45), Vector3(0.7, 0.5, 0.04), Color("#2F5D46"), Station.basis())
 	lp.box(_at(ctx, 1.35, -1.83, 0.45), Vector3(0.5, 0.02, 0.01), WHITE, Station.basis())
 	# antena parabólica en el tejado
-	var roof := _dome_at(ctx, 0, 2.45, 0)
+	var roof := _roof(ctx, 0.9, -0.7, -0.05)
 	lp.cylinder(roof, roof + Vector3(0, 0.55, 0), 0.04, 0.04, Palette.METAL, 4)
 	lp.cylinder(roof + Vector3(0, 0.55, 0), roof + Vector3(0.12, 0.75, 0.12), 0.32, 0.0, WHITE, 8)
 	(ctx["g"] as LowPoly).sphere(roof + Vector3(0, 0.6, 0), Vector3.ONE * 0.06, Color("#E6F4FF"), 5, 2)
@@ -258,15 +244,17 @@ static func _lab(ctx: Dictionary) -> void:
 static func _water_plant(ctx: Dictionary) -> void:
 	var lp: LowPoly = ctx["p"]
 	var blue: Color = ctx["a"]
-	# Dos tubos en arco por encima de la cúpula
+	# Dos tubos en arco por encima de la cúpula (desde el borde de la base)
 	for side in [-1.0, 1.0]:
-		var prev := _dome_at(ctx, -2.3, 0.0, side * 0.9)
+		var pr := sqrt(Diorama.GLASS_R * Diorama.GLASS_R - 0.81) + 0.2
+		var wt: float = ctx["wall"]
+		var prev := _dome_at(ctx, -pr, wt, side * 0.9)
 		for k in range(1, 9):
 			var ang := PI * k / 8.0
-			var p := _dome_at(ctx, -cos(ang) * 2.3, sin(ang) * 2.45, side * 0.9)
+			var p := _dome_at(ctx, -cos(ang) * pr, wt + sin(ang) * pr, side * 0.9)
 			lp.cylinder(prev, p, 0.16, 0.16, Palette.METAL.darkened(0.1), 6)
 			prev = p
-		lp.cylinder(_dome_at(ctx, 0, 2.3, side * 0.9), _dome_at(ctx, 0, 2.6, side * 0.9), 0.22, 0.22, blue.darkened(0.3), 6)
+		lp.cylinder(_dome_at(ctx, 0, wt + pr - 0.1, side * 0.9), _dome_at(ctx, 0, wt + pr + 0.2, side * 0.9), 0.22, 0.22, blue.darkened(0.3), 6)
 	# Tanques sobre la roca, con agua que brilla
 	for x in [-1.2, 1.2]:
 		lp.cylinder(_at(ctx, x, -1.8), _at(ctx, x, -1.8, 0.7), 0.24, 0.24, Palette.METAL, 8)
@@ -305,16 +293,17 @@ static func _jellies(ctx: Dictionary) -> void:
 	var lp: LowPoly = ctx["p"]
 	var jellies := LowPoly.new()
 	var cols := [Color("#C9A2FF"), Color("#7CE6FF"), Color("#FF9AD5")]
-	var spots := [Vector2(-1.3, -1.75), Vector2(0.0, -1.95), Vector2(1.3, -1.75), Vector2(-1.95, 0.0)]
+	var spots := [Vector2(-1.2, -1.6), Vector2(0.0, -1.85), Vector2(1.2, -1.6), Vector2(-1.85, 0.0)]
+	var tank := 1.3  # bajo la cúpula del módulo
 	for i in spots.size():
 		var s: Vector2 = spots[i]
 		var base := _at(ctx, s.x, s.y)
 		lp.cylinder(base, base + Vector3(0, 0.14, 0), 0.3, 0.3, DARK, 8)
-		lp.cylinder(base + Vector3(0, 2.0, 0), base + Vector3(0, 2.12, 0), 0.3, 0.26, DARK, 8)
+		lp.cylinder(base + Vector3(0, tank, 0), base + Vector3(0, tank + 0.12, 0), 0.3, 0.26, DARK, 8)
 		# columna de agua (brillo tenue) y medusas
 		(ctx["g"] as LowPoly).cylinder(base + Vector3(0, 0.14, 0), base + Vector3(0, 0.18, 0), 0.26, 0.26, Color("#3A3F8F"), 8)
 		for k in 3:
-			var p := _at(ctx, s.x + (k - 1) * 0.07, s.y, 0.5 + k * 0.48) - (ctx["c"] as Vector3)
+			var p := _at(ctx, s.x + (k - 1) * 0.07, s.y, 0.45 + k * 0.3) - (ctx["c"] as Vector3)
 			jellies.sphere(p, Vector3(0.13, 0.09, 0.13), cols[(i + k) % 3], 6, 2)
 			for t in 3:
 				var a := TAU * t / 3.0
@@ -333,8 +322,8 @@ static func _tidal(ctx: Dictionary) -> void:
 	var lp: LowPoly = ctx["p"]
 	var a: Color = ctx["a"]
 	for side in [-1.0, 1.0]:
-		var hub := _dome_at(ctx, side * 1.3, 2.1, -side * 1.3)
-		lp.cylinder(_dome_at(ctx, side * 1.3, 1.2, -side * 1.3), hub, 0.09, 0.07, Palette.METAL, 6)
+		var hub := _roof(ctx, side * 1.3, -side * 1.3, 0.55)
+		lp.cylinder(_roof(ctx, side * 1.3, -side * 1.3, -0.05), hub, 0.09, 0.07, Palette.METAL, 6)
 		lp.sphere(hub, Vector3(0.18, 0.18, 0.3), a.darkened(0.2), 6, 3)
 		var blades := LowPoly.new()
 		for k in 3:
@@ -345,7 +334,7 @@ static func _tidal(ctx: Dictionary) -> void:
 		mi.rotation.y = deg_to_rad(45.0)
 	# cables hasta la arena
 	for side in [-1.0, 1.0]:
-		lp.cylinder(_dome_at(ctx, side * 1.3, 1.2, -side * 1.3), _dome_at(ctx, side * 2.1, 0.05, -side * 1.8), 0.035, 0.035, DARK, 4)
+		lp.cylinder(_roof(ctx, side * 1.3, -side * 1.3), _dome_at(ctx, side * 2.0, 0.05, -side * 2.0), 0.035, 0.035, DARK, 4)
 	# rayos eléctricos sutiles (brillan) sobre la roca
 	var glow: LowPoly = ctx["g"]
 	for x in [-1.0, 0.0, 1.0]:
@@ -360,10 +349,10 @@ static func _octopus(ctx: Dictionary) -> void:
 	rng.seed = 99
 	for k in 9:
 		var ang := deg_to_rad(150.0 + k * 15.0)
-		var r := 2.0 + rng.randf_range(-0.1, 0.15)
-		lp.sphere(_dome_at(ctx, cos(ang) * r, 0.5 + rng.randf_range(0.0, 0.9) + sin(k * 0.7) * 0.4, sin(ang) * r),
-			Vector3(0.55, 0.6, 0.55) * rng.randf_range(0.8, 1.2), Palette.ROCK.darkened(rng.randf_range(0.05, 0.25)), 6, 3, 0.12, k)
-	# Arco de cueva sobre la cúpula
+		var r := 1.85 + rng.randf_range(-0.1, 0.1)
+		lp.sphere(_dome_at(ctx, cos(ang) * r, 0.5 + rng.randf_range(0.0, 0.6) + sin(k * 0.7) * 0.25, sin(ang) * r),
+			Vector3(0.45, 0.5, 0.45) * rng.randf_range(0.8, 1.1), Palette.ROCK.darkened(rng.randf_range(0.05, 0.25)), 6, 3, 0.12, k)
+	# Arco de cueva bajo la cúpula
 	for k in 7:
 		var ang := PI * k / 6.0
 		lp.sphere(_dome_at(ctx, -cos(ang) * 1.6 - 0.6, 1.8 + sin(ang) * 0.9, -cos(ang) * 1.6 - 0.6), Vector3(0.45, 0.4, 0.45), Palette.ROCK.darkened(0.1), 6, 3, 0.1, 20 + k)
@@ -409,7 +398,7 @@ static func _shop(ctx: Dictionary) -> void:
 				lp.sphere(_at(ctx, x - 0.36 + i * 0.24, -1.78, 0.2 + shelf * 0.26), Vector3.ONE * 0.08, plush[(i + shelf) % 5], 5, 2)
 	_sign(ctx, _dome_at(ctx, 0.0, 2.1, -1.4), Vector2(1.0, 0.32), a)
 	# Toldo a rayas en el tejado
-	var roof := _dome_at(ctx, 0, 2.3, 0)
+	var roof := _roof(ctx, 0, 0, Diorama.HATCH_H)
 	for k in 8:
 		var a1 := TAU * k / 8.0
 		var a2 := TAU * (k + 1) / 8.0
@@ -461,10 +450,10 @@ static func _dive_center(ctx: Dictionary) -> void:
 	var a: Color = ctx["a"]
 	# Muelle de tablones que sale de la cúpula hacia atrás
 	for k in 6:
-		lp.box(_dome_at(ctx, -1.7 - k * 0.0, 0.42, -1.2 - k * 0.0) + Basis(Vector3.UP, deg_to_rad(45.0)) * Vector3(0, 0, -k * 0.22),
+		lp.box(_dome_at(ctx, -1.7, float(ctx["wall"]) + 0.03, -1.2) + Basis(Vector3.UP, deg_to_rad(45.0)) * Vector3(0, 0, -k * 0.22),
 			Vector3(1.0, 0.05, 0.18), WOOD.lightened(0.05 * (k % 2)), Basis(Vector3.UP, deg_to_rad(45.0)))
 	for p in [Vector2(-1.5, -1.0), Vector2(-1.0, -1.5), Vector2(-2.2, -1.7), Vector2(-1.7, -2.2)]:
-		lp.cylinder(_dome_at(ctx, p.x, 0.0, p.y), _dome_at(ctx, p.x, 0.45, p.y), 0.05, 0.05, WOOD.darkened(0.3), 5)
+		lp.cylinder(_dome_at(ctx, p.x, 0.0, p.y), _dome_at(ctx, p.x, float(ctx["wall"]) + 0.03, p.y), 0.05, 0.05, WOOD.darkened(0.3), 5)
 	# Perchero con trajes amarillos y botellas
 	lp.box(_at(ctx, 0.6, -1.9, 0.75), Vector3(1.4, 0.04, 0.04), Palette.METAL, Station.basis())
 	for i in 4:
@@ -485,7 +474,7 @@ static func _hotel(ctx: Dictionary) -> void:
 	var lp: LowPoly = ctx["p"]
 	var glow: LowPoly = ctx["g"]
 	var a: Color = ctx["a"]
-	var roof := _dome_at(ctx, 0, 2.2, 0)
+	var roof := _roof(ctx, 0, 0, Diorama.HATCH_H - 0.05)
 	for floor_i in 2:
 		var y := floor_i * 0.55
 		lp.cylinder(roof + Vector3(0, y, 0), roof + Vector3(0, y + 0.5, 0), 0.75 - floor_i * 0.12, 0.72 - floor_i * 0.12, WHITE.darkened(0.1), 10)
@@ -516,7 +505,7 @@ static func _whales(ctx: Dictionary) -> void:
 	whale.tri_double(Vector3(r, 0, -1.4), Vector3(r - 0.8, 0.1, -2.0), Vector3(r + 0.8, 0.1, -2.0), body)
 	for side in [-1.0, 1.0]:
 		whale.tri_double(Vector3(r + side * 0.45, -0.15, 0.3), Vector3(r + side * 1.1, -0.35, -0.1), Vector3(r + side * 0.45, -0.15, -0.2), body.darkened(0.1))
-	_anim(ctx, whale, _dome_at(ctx, 0, 4.2, 0), {"spin_speed": -0.09})
+	_anim(ctx, whale, _roof(ctx, 0, 0, 0.7), {"spin_speed": -0.09})
 	# Plataforma de observación con bancos y prismáticos
 	for x in [-0.9, 0.4]:
 		lp.box(_at(ctx, x, -1.85, 0.12), Vector3(0.7, 0.06, 0.18), WOOD, Station.basis())

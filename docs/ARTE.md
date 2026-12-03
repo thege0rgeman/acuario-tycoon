@@ -63,7 +63,12 @@ limpios en miniatura), Pocket City, Mini Motorways, Townscaper: maquetas pequeñ
 | 14 | Hotel submarino | Habitaciones con cama y ventana redonda, recepción, botones |
 | 15 | Santuario de ballenas | Cúpula enorme; una ballena pasa lenta por fuera cada cierto tiempo |
 
-Cada sala: forma de cúpula/planta propia (redonda, alargada, doble, hexagonal…) y un color de acento propio.
+**Módulo de sala (decisión de Jordi):** todas las salas usan el mismo módulo: una base cilíndrica de metal
+(pared baja con ojos de buey y una franja de luz del color de acento) y encima una cúpula de cristal
+semiesférica perfecta, más baja, con armazón fino y remate (escotilla y foco). Nada de cúpulas estiradas,
+hexagonales ni altas. La identidad de cada sala está en el color de acento, el interior, el atrezo del tejado
+y el tamaño. Excepciones: el **Túnel de cristal** (3) es un tubo de cristal rectangular con arcos metálicos, y
+el **Santuario** (15) es el mismo módulo, pero grande. El holograma de la sala siguiente usa esta misma forma.
 
 ## 6. Vida y ambiente
 - **Visitantes:** personitas que entran por la cúpula de entrada y recorren túneles y salas según los grupos
@@ -77,7 +82,7 @@ Cada sala: forma de cúpula/planta propia (redonda, alargada, doble, hexagonal�
 - Comprar/colocar: el objeto cae y rebota (escala 0 → 1,15 → 1), anillo de burbujas y destello.
 - Ganar dinero: "+$180" flotante dorado que sube desde el grupo/sala y se desvanece; la cifra del HUD rebota.
 - Subir estrella: destello de estrellitas y el coral late una vez.
-- Abrir sala: cámara viaja, la cúpula se "construye" de abajo arriba, confeti de burbujas, sonido.
+- Abrir sala: la obra ya está construida; al abrirla, ¡pum!: luces, caen los andamios, destello, burbujas, ventanas en cadena y la cámara viaja (§10b).
 - Botones: se hunden al pulsar; los paneles entran deslizando con easing (0,25 s).
 - Mantenimiento hecho: chispa verde sobre el objeto.
 
@@ -121,9 +126,18 @@ Reparto orientativo (se ajusta para que quede bonito en vertical):
 
 Estados de cada sala:
 - **Dormida:** hueco ya excavado, compuertas cerradas, cristal opaco con algas, sin luz.
-- **Siguiente:** plano holográfico turquesa, andamios, una grúa pequeña y barra de progreso.
-- **Abriendo (2-3 s):** caen los andamios, la cúpula se forma de abajo arriba, las luces se encienden en cadena
-  por los pasillos desde la sala anterior, y hay burbujas y destello.
+- **Siguiente:** plano holográfico turquesa con la forma del módulo (§5), andamios, una grúa pequeña y barra de
+  progreso. La sala se construye por fases según el progreso (decisión de Jordi):
+  - 0-25 %: hueco, andamios y grúa.
+  - 25-50 %: base y suelo.
+  - 50-75 %: los nervios se levantan uno a uno.
+  - 75-99 %: paneles de cristal uno a uno e interior apagado.
+  - 100 %: todo construido pero apagado, con un pulso de "lista".
+
+  Sin reconstruir mallas: cada pieza lleva su orden de construcción en el vértice y el shader la muestra al
+  pasar el umbral (como las ventanas). El holograma solo dibuja lo que aún falta.
+- **Abriendo (2-3 s):** ¡pum!: se encienden las luces de la sala, caen los andamios, destello y burbujas, y las
+  luces se encienden en cadena por los pasillos y ventanas desde la sala anterior; la cámara se acerca.
 - **Abierta:** con la identidad del §5 (V2).
 
 Pasillos excavados con franjas de ventanas, y tuberías y cables por la pared: se encienden tramo a tramo. Las

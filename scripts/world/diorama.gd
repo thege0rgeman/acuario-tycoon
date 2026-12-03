@@ -8,8 +8,28 @@ const LowPoly = preload("res://scripts/world/lowpoly.gd")
 const DataLoader = preload("res://scripts/core/data_loader.gd")
 const Palette = preload("res://scripts/world/palette.gd")
 
-const DOME_RADIUS := 2.35      # m (la roca mide ~4,3 m de ancho)
-const DOME_HEIGHT := 2.45
+const Station = preload("res://scripts/world/station.gd")
+
+const DOME_RADIUS := 2.5       # radio exterior del módulo de sala (la roca mide ~4,3 m de ancho)
+## Módulo de sala (module())
+const WALL_R := 2.5            # radio exterior de la base
+const WALL_T := 0.14           # grosor de la pared
+const WALL_H := 0.42           # altura de la pared sobre la cara de arriba de la roca
+const GLASS_R := 2.4           # radio de la cúpula semiesférica
+const WALL_SEG := 16
+const RIBS := 8
+const GLASS_RINGS := 5
+const HATCH_H := 0.2           # escotilla del remate (el atrezo del tejado va encima)
+const BIG := 1.3               # escala del Santuario
+const TUNNEL_L := 2.7          # medio largo del Túnel de cristal (a lo ancho de la pantalla)
+const TUNNEL_W := 2.3          # medio ancho
+const TUNNEL_SEG := 8
+const TUNNEL_BAYS := 5
+const PORTHOLE := Color("#E8C48C")
+## Orden de construcción por fases (alfa del color con `staged`, build.gdshader)
+const STAGE_BASE := 0.26
+const STAGE_RIBS := 0.5
+const STAGE_GLASS := 0.75
 const ROCK_RADIUS := 2.15
 const ROCK_COLOR := Palette.ROCK
 const MOSS_COLOR := Palette.MOSS
@@ -110,55 +130,216 @@ static func _anemone(lp: LowPoly, rng: RandomNumberGenerator, base: Vector3) -> 
 		lp.cylinder(from, from + dir * rng.randf_range(0.18, 0.26), 0.025, 0.0, Color(col.r, col.g, col.b, 1.0), 4)
 
 
-## Forma de la cúpula de cada sala (ARTE.md §5; ver room_themes.gd). Claves opcionales:
-##   r, h: radio y altura relativos · seg: lados (6 = hexagonal) · stretch: escala X/Z (planta
-##   alargada) · yaw: giro en grados · ribs: meridianos · rib_w: grosor · ring: color del anillo
-##   de la base (acento de la sala) · top: {"r", "h"} segunda cúpula encima (cúpula doble).
-static func dome_basis(shape: Dictionary) -> Basis:
-	var st: Vector2 = shape.get("stretch", Vector2.ONE)
-	var r := float(shape.get("r", 1.0))
-	return Basis(Vector3.UP, deg_to_rad(float(shape.get("yaw", 0.0)))) * Basis.from_scale(
-		Vector3(DOME_RADIUS * r * st.x, DOME_HEIGHT * float(shape.get("h", 1.0)), DOME_RADIUS * r * st.y))
-
-
-## Cúpula de cristal (solo el cristal; los nervios van en dome_frame()).
-static func dome_glass(lp: LowPoly, center: Vector3, shape: Dictionary = {}) -> void:
-	var m := SphereMesh.new()
-	m.radius = 1.0
-	m.height = 2.0
-	m.is_hemisphere = true
-	m.radial_segments = int(shape.get("seg", 20))
-	m.rings = int(shape.get("rings", 6))
-	lp.add_mesh(m, Transform3D(dome_basis(shape), center), Color.WHITE)
-	if shape.has("top"):
-		var t: Dictionary = shape["top"]
-		var b := dome_basis(shape)
-		var top_center := center + Vector3(0, b.y.length() * 0.92, 0)
-		lp.add_mesh(m, Transform3D(Basis.from_scale(Vector3(DOME_RADIUS * float(t["r"]), DOME_HEIGHT * float(t["h"]), DOME_RADIUS * float(t["r"]))), top_center), Color.WHITE)
-
-
-## Nervios de la cúpula: anillo en la base (del color de acento de la sala) y meridianos.
-static func dome_frame(lp: LowPoly, center: Vector3, shape: Dictionary = {}) -> void:
-	var start := lp.mark()
-	var b := dome_basis(shape)
-	var ring_col: Color = shape.get("ring", METAL.darkened(0.2))
-	var seg := int(shape.get("seg", 20))
-	var ring := 20 if seg > 8 else seg
-	for i in ring:
-		var a1 := TAU * i / ring
-		var a2 := TAU * (i + 1) / ring
-		lp.cylinder(center + b * Vector3(cos(a1), 0.02, sin(a1)), center + b * Vector3(cos(a2), 0.02, sin(a2)), 0.05, 0.05, ring_col, 3)
-	var ribs := int(shape.get("ribs", 6))
-	var w := float(shape.get("rib_w", 0.022))
-	for m in ribs:
-		var a := TAU * m / ribs + (PI / 6.0 if seg > 8 else 0.0)
-		var prev := center + b * Vector3(cos(a), 0, sin(a))
-		for k in range(1, 7):
-			var phi := PI / 2.0 * k / 6.0
-			var p := center + b * Vector3(cos(a) * cos(phi), sin(phi), sin(a) * cos(phi))
-			lp.cylinder(prev, p, w, w, METAL.lightened(0.2), 3)
+## Módulo de sala (ARTE.md §5), igual para todas: base cilíndrica de metal (pared baja con ojos de
+## buey y franja de luz del acento) y encima una cúpula de cristal semiesférica con armazón fino y
+## remate (escotilla y foco). Excepciones: el Túnel de cristal (sala 3), tubo de cristal rectangular
+## con arcos metálicos, y el Santuario (sala 15), el mismo módulo en grande.
+## Con `staged`, cada pieza guarda en el alfa de su color el orden de construcción (0..1) para que
+## la sala siguiente se construya por fases sin rehacer mallas (build.gdshader): base y suelo
+## 0,25-0,5, nervios 0,5-0,75, interior y paneles de cristal 0,75-0,99.
+static func module(room: int, c: Vector3, top: float, accent: Color, metal: LowPoly, glass: LowPoly, lights: LowPoly, staged := false) -> void:
+	if room == 3:
+		_tunnel_module(c, top, accent, metal, glass, lights, staged)
+		return
+	var s := module_scale(room)
+	var ro := WALL_R * s
+	var ri := ro - WALL_T * s
+	var wt := c.y + wall_top(room, top)
+	var floor_y := c.y + top - 0.05
+	var foot := c.y - 0.15
+	var wall_col := METAL.darkened(0.25)
+	for i in WALL_SEG:
+		var m0 := metal.mark()
+		var l0 := lights.mark()
+		var a1 := TAU * i / WALL_SEG
+		var a2 := TAU * (i + 1) / WALL_SEG
+		var d1 := Vector3(cos(a1), 0, sin(a1))
+		var d2 := Vector3(cos(a2), 0, sin(a2))
+		var mid := Vector3(cos((a1 + a2) / 2.0), 0, sin((a1 + a2) / 2.0))
+		_wall_piece(metal, lights, c + d1 * ro, c + d2 * ro, c + d1 * ri, c + d2 * ri, mid, foot, floor_y, wt, s, accent, wall_col)
+		if i % 8 in [0, 3, 5]:
+			_porthole(metal, lights, c + mid * (ro * cos(PI / WALL_SEG) + 0.01), (c.y + wt - 0.16 * s) * 0.5, mid, 0.14 * s)
+		if staged:
+			_tag(metal, m0, STAGE_BASE + 0.22 * i / WALL_SEG)
+			_tag(lights, l0, STAGE_BASE + 0.22 * i / WALL_SEG)
+	# Cúpula semiesférica: paneles de cristal entre cada par de nervios
+	var g := GLASS_R * s
+	var cg := Vector3(c.x, wt, c.z)
+	var segs := RIBS * 2
+	for j in segs:
+		var g0 := glass.mark()
+		for k in GLASS_RINGS:
+			var p0 := _sph(cg, g, j, k, segs)
+			var p1 := _sph(cg, g, j + 1, k, segs)
+			var p2 := _sph(cg, g, j + 1, k + 1, segs)
+			var p3 := _sph(cg, g, j, k + 1, segs)
+			var out := (p0 + p2) * 0.5 - cg
+			if k == GLASS_RINGS - 1:
+				glass.tri_facing(p0, p1, p2, Color.WHITE, out)
+			else:
+				_quad_out(glass, p0, p1, p2, p3, Color.WHITE, out)
+		if staged:
+			_tag(glass, g0, STAGE_GLASS + 0.04 + 0.2 * (j / 2) / RIBS)
+	# Armazón fino: un nervio por cada panel, de la base a la escotilla
+	var w := 0.03 * s
+	for m in RIBS:
+		var m0 := metal.mark()
+		var prev := _sph(cg, g + 0.02, m * 2, 0, segs)
+		for k in range(1, GLASS_RINGS + 1):
+			var p := _sph(cg, g + 0.02, m * 2, k, segs)
+			metal.cylinder(prev, p, w, w, METAL.lightened(0.2), 3)
 			prev = p
-	lp.shade_vertical(start, 0.6, 1.08)
+		if staged:
+			_tag(metal, m0, STAGE_RIBS + 0.22 * m / RIBS)
+	_remate(metal, lights, cg + Vector3(0, g - 0.06, 0), s, staged)
+
+
+## Túnel de cristal (sala 3): base rectangular con ojos de buey y franja de acento, bóveda de
+## cristal a lo largo y arcos metálicos.
+static func _tunnel_module(c: Vector3, top: float, accent: Color, metal: LowPoly, glass: LowPoly, lights: LowPoly, staged: bool) -> void:
+	var u := Station.U_AXIS
+	var v := Station.V_AXIS
+	var wt := c.y + wall_top(3, top)
+	var floor_y := c.y + top - 0.05
+	var foot := c.y - 0.15
+	var wall_col := METAL.darkened(0.25)
+	var corners := [Vector2(-TUNNEL_L, -TUNNEL_W), Vector2(TUNNEL_L, -TUNNEL_W), Vector2(TUNNEL_L, TUNNEL_W), Vector2(-TUNNEL_L, TUNNEL_W)]
+	var to_w := func(p: Vector2) -> Vector3: return c + u * p.x + v * p.y
+	var n := 0
+	for side in 4:
+		var a: Vector2 = corners[side]
+		var b: Vector2 = corners[(side + 1) % 4]
+		var out2 := Vector2(0.0, signf(a.y + b.y)) if side % 2 == 0 else Vector2(signf(a.x + b.x), 0.0)
+		var out := u * out2.x + v * out2.y
+		for k in 3:
+			var m0 := metal.mark()
+			var l0 := lights.mark()
+			var p1 := a.lerp(b, k / 3.0)
+			var p2 := a.lerp(b, (k + 1) / 3.0)
+			_wall_piece(metal, lights, to_w.call(p1), to_w.call(p2), to_w.call(p1 - out2 * WALL_T), to_w.call(p2 - out2 * WALL_T), out, foot, floor_y, wt, 1.0, accent, wall_col)
+			if side % 2 == 0:
+				_porthole(metal, lights, to_w.call((p1 + p2) * 0.5) + out * 0.01, (c.y + wt - 0.16) * 0.5, out, 0.14)
+			if staged:
+				_tag(metal, m0, STAGE_BASE + 0.22 * n / 12.0)
+				_tag(lights, l0, STAGE_BASE + 0.22 * n / 12.0)
+			n += 1
+	# Bóveda: perfil de medio círculo en el plano (V, arriba), a lo largo de U
+	var rv := TUNNEL_W - WALL_T * 0.5
+	var xe := TUNNEL_L - WALL_T * 0.5
+	var prof := func(x: float, q: int, r: float) -> Vector3:
+		var th := PI * q / TUNNEL_SEG
+		return c + u * x + v * (cos(th) * r) + Vector3(0, wt - c.y + sin(th) * r, 0)
+	for bay in TUNNEL_BAYS:
+		var g0 := glass.mark()
+		var x1 := lerpf(-xe, xe, float(bay) / TUNNEL_BAYS)
+		var x2 := lerpf(-xe, xe, float(bay + 1) / TUNNEL_BAYS)
+		for q in TUNNEL_SEG:
+			var p0: Vector3 = prof.call(x1, q, rv)
+			var p1: Vector3 = prof.call(x2, q, rv)
+			var p2: Vector3 = prof.call(x2, q + 1, rv)
+			var p3: Vector3 = prof.call(x1, q + 1, rv)
+			var o := (p0 + p2) * 0.5 - (c + u * ((x1 + x2) * 0.5) + Vector3(0, wt - c.y, 0))
+			_quad_out(glass, p0, p1, p2, p3, Color.WHITE, o)
+		if staged:
+			_tag(glass, g0, STAGE_GLASS + 0.04 + 0.18 * bay / TUNNEL_BAYS)
+	for e in [-1.0, 1.0]:
+		var g0 := glass.mark()
+		var cap: Vector3 = c + u * (xe * e) + Vector3(0, wt - c.y, 0)
+		for q in TUNNEL_SEG:
+			glass.tri_facing(cap, prof.call(xe * e, q, rv), prof.call(xe * e, q + 1, rv), Color.WHITE, u * e)
+		if staged:
+			_tag(glass, g0, STAGE_GLASS + 0.23)
+	# Arcos metálicos
+	for i in TUNNEL_BAYS + 1:
+		var m0 := metal.mark()
+		var x := lerpf(-xe, xe, float(i) / TUNNEL_BAYS)
+		for q in TUNNEL_SEG:
+			metal.cylinder(prof.call(x, q, rv + 0.03), prof.call(x, q + 1, rv + 0.03), 0.05, 0.05, METAL.lightened(0.1), 3)
+		if staged:
+			_tag(metal, m0, STAGE_RIBS + 0.22 * i / TUNNEL_BAYS)
+	_remate(metal, lights, c + Vector3(0, wt - c.y + rv - 0.04, 0), 1.0, staged)
+
+
+## Un tramo de la pared baja: cara de fuera, borde de arriba, cara de dentro y la franja de luz.
+static func _wall_piece(metal: LowPoly, lights: LowPoly, o1: Vector3, o2: Vector3, i1: Vector3, i2: Vector3, out: Vector3, foot: float, floor_y: float, wt: float, s: float, accent: Color, col: Color) -> void:
+	_quad_out(metal, _y(o1, foot), _y(o2, foot), _y(o2, wt), _y(o1, wt), col, out)
+	_quad_out(metal, _y(o1, wt), _y(o2, wt), _y(i2, wt), _y(i1, wt), METAL.lightened(0.05), Vector3.UP)
+	_quad_out(metal, _y(i1, floor_y), _y(i2, floor_y), _y(i2, wt), _y(i1, wt), col.darkened(0.25), -out)
+	var e := out * 0.012
+	var hy := wt - 0.1 * s
+	_quad_out(lights, _y(o1 + e, hy - 0.045 * s), _y(o2 + e, hy - 0.045 * s), _y(o2 + e, hy + 0.035 * s), _y(o1 + e, hy + 0.035 * s), accent, out)
+
+
+## Ojo de buey: aro de latón hexagonal y cristal que se enciende por dentro.
+static func _porthole(metal: LowPoly, lights: LowPoly, p: Vector3, y: float, n: Vector3, r: float) -> void:
+	var o := Vector3(p.x, y, p.z)
+	var t := n.cross(Vector3.UP).normalized()
+	var ring: Array[Vector3] = []
+	for k in 6:
+		var a := TAU * k / 6.0 + PI / 6.0
+		ring.append(t * cos(a) + Vector3.UP * sin(a))
+	for k in 6:
+		var a: Vector3 = ring[k]
+		var b: Vector3 = ring[(k + 1) % 6]
+		_quad_out(metal, o + a * r + n * 0.02, o + b * r + n * 0.02, o + b * r * 0.7 + n * 0.02, o + a * r * 0.7 + n * 0.02, BRASS_RAIL.darkened(0.15), n)
+		lights.tri_facing(o + n * 0.012, o + a * r * 0.72 + n * 0.012, o + b * r * 0.72 + n * 0.012, PORTHOLE, n)
+
+
+## Remate de la cúpula: escotilla redonda y un foco que mira a la cámara.
+static func _remate(metal: LowPoly, lights: LowPoly, base: Vector3, s: float, staged: bool) -> void:
+	var m0 := metal.mark()
+	var l0 := lights.mark()
+	metal.cylinder(base, base + Vector3(0, HATCH_H * s, 0), 0.36 * s, 0.34 * s, METAL.darkened(0.1), 8)
+	metal.cylinder(base + Vector3(0, HATCH_H * s, 0), base + Vector3(0, (HATCH_H + 0.05) * s, 0), 0.26 * s, 0.22 * s, BRASS_RAIL, 8)
+	var v := Station.V_AXIS
+	var lamp := base + Vector3(0, HATCH_H * 0.55 * s, 0) + v * 0.38 * s
+	metal.box(lamp, Vector3(0.2, 0.16, 0.14) * s, METAL.darkened(0.35), Station.basis())
+	lights.box(lamp + v * 0.075 * s, Vector3(0.14, 0.1, 0.02) * s, Color("#FFF4D6"), Station.basis())
+	if staged:
+		_tag(metal, m0, STAGE_RIBS + 0.235)
+		_tag(lights, l0, STAGE_RIBS + 0.235)
+
+
+static func module_scale(room: int) -> float:
+	return BIG if room == 15 else 1.0
+
+
+## Altura (sobre el suelo de la sala) del borde de arriba de la pared baja.
+static func wall_top(room: int, top: float) -> float:
+	return top + WALL_H * module_scale(room)
+
+
+## Altura del cristal sobre el punto (x a lo ancho, z hacia la cámara) de la sala: para poner el
+## atrezo del tejado encima del módulo.
+static func roof_at(room: int, top: float, x: float = 0.0, z: float = 0.0) -> float:
+	if room == 3:
+		var rv := TUNNEL_W - WALL_T * 0.5
+		return wall_top(room, top) + sqrt(maxf(0.0, rv * rv - z * z))
+	var g := GLASS_R * module_scale(room)
+	return wall_top(room, top) + sqrt(maxf(0.0, g * g - x * x - z * z))
+
+
+static func _sph(cg: Vector3, r: float, j: int, k: int, segs: int) -> Vector3:
+	var a := TAU * j / segs
+	var phi := PI / 2.0 * k / GLASS_RINGS
+	return cg + Vector3(cos(a) * cos(phi), sin(phi), sin(a) * cos(phi)) * r
+
+
+static func _y(p: Vector3, y: float) -> Vector3:
+	return Vector3(p.x, y, p.z)
+
+
+static func _quad_out(lp: LowPoly, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color, out: Vector3) -> void:
+	lp.tri_facing(a, b, c, col, out)
+	lp.tri_facing(a, c, d, col, out)
+
+
+## Guarda el orden de construcción en el alfa de los vértices añadidos desde `from`.
+static func _tag(lp: LowPoly, from: int, order: float) -> void:
+	for k in range(from, lp.mark()):
+		var col := lp._colors[k]
+		col.a = order
+		lp._colors[k] = col
 
 
 ## Túnel de cristal entre dos cúpulas (de borde a borde). El cristal va en `glass`;

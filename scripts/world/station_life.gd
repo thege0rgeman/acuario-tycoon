@@ -1,8 +1,9 @@
 extends Node3D
 ## Estados de las salas de la Estación Abisal (docs/ARTE.md §10b), solo presentación:
-##   - Siguiente: plano holográfico turquesa sobre su hueco, andamios, grúa pequeña y barra de progreso.
-##   - Abriendo (2,5 s): caen los andamios, la cúpula se forma de abajo arriba, las ventanas de los
-##     pasillos se encienden en cadena desde la sala anterior, burbujas y destello; la cámara se acerca.
+##   - Siguiente: plano holográfico turquesa del módulo, andamios, grúa pequeña, barra de progreso y
+##     obra por fases según el progreso (base, nervios, cristal e interior apagado; a 100 %, late).
+##   - Abriendo (2,5 s): ¡pum! se encienden las luces de la sala, caen los andamios, destello y burbujas, las ventanas de los
+##     pasillos se encienden en cadena desde la sala anterior; la cámara se acerca.
 ##   - Con las 15 abiertas: faro en la torre y submarinos que van y vienen.
 ## Las ventanas (sand_grid "Ventanas", windows.gdshader) se encienden por grupos con `lit`.
 
@@ -13,10 +14,14 @@ const Diorama = preload("res://scripts/world/diorama.gd")
 const RoomThemes = preload("res://scripts/world/room_themes.gd")
 const PROP_SHADER = preload("res://assets/shaders/prop_anim.gdshader")
 const HOLO_SHADER = preload("res://assets/shaders/holo.gdshader")
+const BUILD_SHADER = preload("res://assets/shaders/build.gdshader")
+const GLASS_SHADER = preload("res://assets/shaders/glass.gdshader")
+const DataLoader = preload("res://scripts/core/data_loader.gd")
 
 const OPEN_TIME := 2.5
 const GROUPS := 24
 const BAR_W := 2.6
+const BAR_Y := 4.1  # por encima del remate del módulo
 
 var grid: Node3D
 var reef_view: Node3D
@@ -26,6 +31,9 @@ var _open := 0                      # salas abiertas que ya se ven abiertas
 var _lit := PackedFloat32Array()    # encendido de cada grupo de ventanas (0..1)
 var _next: Node3D                   # obras de la sala siguiente
 var _bar_fill: MeshInstance3D
+var _build_mats: Array = []         # plano, obra y cristal de la sala siguiente (umbral de construcción)
+## Progreso forzado (capturas de depuración); < 0 = el del juego
+var debug_progress := -1.0
 var _finale: Node3D                 # faro y submarinos (todo abierto)
 var _subs: Array[Node3D] = []
 var _time := 0.0
@@ -89,17 +97,58 @@ func _build_next() -> void:
 	_next = Node3D.new()
 	_next.name = "SalaSiguiente"
 	add_child(_next)
-	# Plano holográfico: armazón y cristal de la cúpula que vendrá, y círculos en el suelo
+	_build_mats.clear()
+	var top := float(DataLoader.reef_types()[DataLoader.room_reef_type()].get("height", 0.4))
+	var accent: Color = RoomThemes.theme(n)["accent"]
+	# Plano holográfico: el mismo módulo de sala y círculos en el suelo. Solo se ven las piezas
+	# que aún faltan (el orden de construcción va en el vértice; holo.gdshader `build`).
 	var holo := LowPoly.new()
-	var shape := RoomThemes.dome_shape(n)
-	Diorama.dome_frame(holo, c, shape)
-	Diorama.dome_glass(holo, c, shape)
+	Diorama.module(n, c, top, accent, holo, holo, holo, true)
+	var r0 := holo.mark()
 	for r in [1.0, 1.6, 2.15]:
 		_ring(holo, c + Vector3(0, 0.08, 0), r, 0.025)
+	Diorama._tag(holo, r0, Diorama.STAGE_BASE)
 	var hm := ShaderMaterial.new()
 	hm.shader = HOLO_SHADER
-	hm.set_shader_parameter("strength", 0.8)
+	hm.set_shader_parameter("strength", 0.3)  # tenue: que se lea la obra ya hecha
 	_mesh(_next, holo.commit(false), hm, "Plano")
+	# Obra por fases (ARTE.md §10b), una malla hecha una sola vez; el progreso es un umbral:
+	#   0-25 % hueco, andamios y grúa · 25-50 % base y suelo · 50-75 % nervios uno a uno ·
+	#   75-99 % interior apagado y paneles de cristal uno a uno · 100 % todo puesto, apagado, latiendo.
+	var obra := LowPoly.new()
+	var obra_glass := LowPoly.new()
+	var obra_lights := LowPoly.new()
+	var m0 := obra.mark()
+	Diorama.rock(obra, c, top, n - 1)
+	Diorama._tag(obra, m0, Diorama.STAGE_BASE)
+	Diorama.module(n, c, top, accent, obra, obra_glass, obra_lights, true)
+	m0 = obra.mark()
+	var l0 := obra_lights.mark()
+	var scratch := Node3D.new()  # piezas animadas del interior: aún no
+	RoomThemes.build(n, c, top, obra, obra_lights, scratch)
+	scratch.free()
+	Diorama._tag(obra, m0, Diorama.STAGE_GLASS + 0.01)
+	Diorama._tag(obra_lights, l0, Diorama.STAGE_GLASS + 0.01)
+	# Luces apagadas: lo que brillará, oscuro y en la misma malla que el metal
+	for k in obra_lights._colors.size():
+		var col := obra_lights._colors[k]
+		var a := col.a
+		col = col.darkened(0.65)
+		col.a = a
+		obra_lights._colors[k] = col
+	obra._verts.append_array(obra_lights._verts)
+	obra._normals.append_array(obra_lights._normals)
+	obra._colors.append_array(obra_lights._colors)
+	var bm := ShaderMaterial.new()
+	bm.shader = BUILD_SHADER
+	_mesh(_next, obra.commit(false), bm, "Obra")
+	var gm := ShaderMaterial.new()
+	gm.shader = GLASS_SHADER
+	gm.set_shader_parameter("tint", RoomThemes.glass_tint(n))
+	if RoomThemes.theme(n).has("glass"):
+		gm.set_shader_parameter("base_alpha", 0.22)
+	_mesh(_next, obra_glass.commit(false), gm, "ObraCristal")
+	_build_mats = [hm, bm, gm]
 	# Andamios alrededor del hueco (no delante: ahí va la compuerta)
 	var sc := LowPoly.new()
 	_scaffold(sc)
@@ -128,22 +177,31 @@ func _build_next() -> void:
 	var bar := LowPoly.new()
 	bar.box(Vector3.ZERO, Vector3(BAR_W + 0.16, 0.3, 0.06), Color("#0B1E2D"), Station.basis())
 	var bar_mi := _mesh(_next, bar.commit(false), LowPoly.vertex_color_material(0.9), "Barra")
-	bar_mi.position = c + Vector3(0, 3.3, 0)
+	bar_mi.position = c + Vector3(0, BAR_Y, 0)
 	var fill := LowPoly.new()
 	fill.box(Vector3(0.5, 0, 0), Vector3(1.0, 0.18, 0.08), Palette.REST)
 	var fm := ShaderMaterial.new()
 	fm.shader = PROP_SHADER
 	fm.set_shader_parameter("emission", 1.6)
 	_bar_fill = _mesh(_next, fill.commit(false), fm, "Progreso")
-	_bar_fill.position = c + Vector3(0, 3.3, 0) - Station.U_AXIS * (BAR_W / 2.0) + Station.V_AXIS * 0.02
+	_bar_fill.position = c + Vector3(0, BAR_Y, 0) - Station.U_AXIS * (BAR_W / 2.0) + Station.V_AXIS * 0.02
 	_update_bar()
 
 
 func _update_bar() -> void:
 	if _bar_fill == null:
 		return
-	var p := clampf(GameState.next_room_progress(), 0.0, 1.0)
+	var p := clampf(GameState.next_room_progress() if debug_progress < 0.0 else debug_progress, 0.0, 1.0)
 	_bar_fill.basis = Station.basis() * Basis.from_scale(Vector3(maxf(p, 0.01) * BAR_W, 1, 1))
+	# Obra por fases: solo cambia el umbral (las mallas no se rehacen)
+	var ready := 1.0 if p >= 1.0 else 0.0
+	var built := 1.0 if p >= 1.0 else minf(p, 0.995)
+	if _build_mats.size() == 3:
+		(_build_mats[0] as ShaderMaterial).set_shader_parameter("build", built)
+		(_build_mats[1] as ShaderMaterial).set_shader_parameter("progress", built)
+		(_build_mats[1] as ShaderMaterial).set_shader_parameter("ready", ready)
+		(_build_mats[2] as ShaderMaterial).set_shader_parameter("build", built)
+		(_build_mats[2] as ShaderMaterial).set_shader_parameter("ready", ready)
 
 
 ## Andamio en coordenadas locales: postes, barandillas y tablones en dos alturas.
@@ -151,7 +209,7 @@ func _scaffold(lp: LowPoly) -> void:
 	var pts: Array[Vector3] = []
 	for k in 7:
 		var a := deg_to_rad(110.0 + k * 40.0)  # rodea el hueco por detrás y los lados
-		pts.append(Station.U_AXIS * cos(a) * 2.5 + Station.V_AXIS * sin(a) * 2.5)
+		pts.append(Station.U_AXIS * cos(a) * 2.9 + Station.V_AXIS * sin(a) * 2.9)
 	for p in pts:
 		lp.cylinder(p, p + Vector3(0, 2.7, 0), 0.04, 0.04, Palette.METAL, 4)
 	for k in pts.size() - 1:
@@ -188,59 +246,46 @@ func _mesh(parent: Node3D, mesh: Mesh, mat: Material, name_: String) -> MeshInst
 func _play_opening(n: int) -> void:
 	var c := Station.room_origin(n)
 	var tw := create_tween().set_parallel(true)
-	# 1) Caen los andamios y la grúa; se apagan el plano y la barra
+	# 1) ¡Pum! La obra (ya construida y apagada) deja paso a la sala de verdad, con las luces
+	#    encendidas (franja de acento, ojos de buey, foco e interior), y caen los andamios y la grúa
+	var pum := 0.12
 	if _next != null:
 		var old := _next
 		_next = null
 		_bar_fill = null
+		_build_mats = []
 		for part: String in ["Andamios", "Grua", "Pluma"]:
 			var node := old.get_node_or_null(part) as Node3D
 			if node != null:
-				tw.tween_property(node, "position:y", node.position.y - 4.5, 0.7).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-				tw.tween_property(node, "rotation:z", 0.35, 0.7)
-		for part: String in ["Plano", "Barra", "Progreso"]:
+				tw.tween_property(node, "position:y", node.position.y - 4.5, 0.7).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD).set_delay(pum)
+				tw.tween_property(node, "rotation:z", 0.35, 0.7).set_delay(pum)
+		for part: String in ["Plano", "Barra", "Progreso", "Obra", "ObraCristal"]:
 			var node := old.get_node_or_null(part) as Node3D
 			if node != null:
-				tw.tween_callback(node.hide).set_delay(0.25)
-		tw.tween_callback(old.queue_free).set_delay(0.8)
-	# 2) La cúpula se forma de abajo arriba (armazón y cristal holográficos con corte que sube)
-	var form := LowPoly.new()
-	var shape := RoomThemes.dome_shape(n)
-	Diorama.dome_frame(form, c, shape)
-	Diorama.dome_glass(form, c, shape)
-	var form_mesh := form.commit(false)
-	var fm := ShaderMaterial.new()
-	fm.shader = HOLO_SHADER
-	fm.set_shader_parameter("strength", 2.2)
-	fm.set_shader_parameter("cut", c.y - 0.1)
-	var form_mi := _mesh(self, form_mesh, fm, "CupulaFormandose")
-	var top := form_mesh.get_aabb().end.y + 0.3
-	tw.tween_method(func(v: float) -> void: fm.set_shader_parameter("cut", v), c.y - 0.1, top, 1.4).set_delay(0.3).set_trans(Tween.TRANS_SINE)
-	tw.tween_method(func(v: float) -> void: fm.set_shader_parameter("strength", v), 2.2, 0.0, 0.6).set_delay(1.8)
-	tw.tween_callback(form_mi.queue_free).set_delay(2.45)
-	# 3) La sala de verdad aparece con un pequeño rebote cuando la cúpula se cierra
+				tw.tween_callback(node.hide).set_delay(pum)
+		tw.tween_callback(old.queue_free).set_delay(0.9)
 	var holder := reef_view.get_node_or_null("Sala%d" % n) as Node3D
 	if holder != null:
 		holder.visible = false
-		_set_pop(holder, c, 0.85)
-		tw.tween_callback(holder.show).set_delay(1.5)
-		tw.tween_method(func(s: float) -> void: _set_pop(holder, c, s), 0.85, 1.0, 0.7).set_delay(1.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	# 4) Luces en cadena por el pasillo desde la sala anterior, y por las franjas de su terraza
+		_set_pop(holder, c, 0.94)
+		tw.tween_callback(holder.show).set_delay(pum)
+		tw.tween_method(func(s: float) -> void: _set_pop(holder, c, s), 0.94, 1.0, 0.5).set_delay(pum).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# 2) Burbujas y destello
+	tw.tween_callback(_burst.bind(c)).set_delay(pum)
+	# 3) Luces en cadena por el pasillo desde la sala anterior, y por las franjas de su terraza
 	var ci := Station.corridor_into(n)
 	if ci >= 0:
-		tw.tween_method(func(v: float) -> void: _set_lit(ci, v), 0.0, 1.1, 1.4).set_delay(0.2)
+		tw.tween_method(func(v: float) -> void: _set_lit(ci, v), 0.0, 1.1, 1.4).set_delay(0.25)
 	var t := Station.terrace_of(n)
 	if t >= 0 and _lit[Station.STRIP_GROUP + t] < 1.0:
 		tw.tween_method(func(v: float) -> void: _set_lit(Station.STRIP_GROUP + t, v), 0.0, 1.1, 0.9).set_delay(1.4)
-	# 5) Burbujas y destello
-	tw.tween_callback(_burst.bind(c)).set_delay(1.5)
-	# 6) La cámara se acerca suavemente a la sala
+	# 4) La cámara se acerca suavemente a la sala
 	var from_focus: Vector3 = camera.focus
 	var from_size: float = camera.size
 	var to_focus := _ground_focus(c + Vector3(0, 0.5, 0))
 	var to_size := clampf(minf(from_size, 22.0), camera.zoom_min, camera.zoom_max)
 	tw.tween_method(_camera_step.bind(from_focus, to_focus, from_size, to_size), 0.0, 1.0, 1.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	# 7) Al terminar: obras de la sala siguiente, o el final si ya están todas
+	# 5) Al terminar: obras de la sala siguiente, o el final si ya están todas
 	tw.tween_callback(_after_opening).set_delay(OPEN_TIME)
 
 

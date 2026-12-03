@@ -17,6 +17,8 @@ var _main: Node3D
 var _close: Array[int] = []  # --salas=7,12: solo vista general y primer plano de esas salas
 var _tris := false  # --tris: solo cuenta triángulos por parte del mundo y sale
 var _open_anim := false  # --abrir: vista general y la apertura de la sala siguiente a mitad
+var _progress := -1.0  # --progreso=0.6: obra de la sala siguiente a ese progreso
+var _only_rooms := false  # --solo-salas: con --salas, sin la vista general
 
 
 func _ready() -> void:
@@ -31,6 +33,10 @@ func _ready() -> void:
 				_close.append(int(part))
 		elif arg == "--tris":
 			_tris = true
+		elif arg.begins_with("--progreso="):
+			_progress = float(arg.substr(11))
+		elif arg == "--solo-salas":
+			_only_rooms = true
 		elif arg == "--abrir":
 			_open_anim = true
 		elif arg.begins_with("--prefix="):
@@ -51,6 +57,10 @@ func _run() -> void:
 		_count_triangles()
 		get_tree().quit()
 		return
+	if _progress >= 0.0:
+		var life := _main.find_child("StationLife", true, false)
+		life.debug_progress = _progress
+		life._update_bar()
 	var cam: Camera3D = _main.get_node("IsoCamera")
 	var grid: Node3D = _main.get_node("SandGrid")
 	var reef0: Vector3 = grid.reef_center(GameState.reefs[0]["cell"])
@@ -69,7 +79,7 @@ func _run() -> void:
 		["sala_ultima", last, 18.0],
 	]
 	if not _close.is_empty() or _open_anim:
-		shots = [shots[0]]
+		shots = [] if _only_rooms else [shots[0]]
 		for n: int in _close:
 			var c: Array = GameState.room_data(n)["reef_cell"]
 			shots.append(["sala%d" % n, grid.reef_center(Vector2i(int(c[0]), int(c[1]))), 11.0])

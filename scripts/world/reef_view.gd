@@ -363,7 +363,6 @@ func _build_static() -> void:
 		var center := _room_center(cell)
 		centers.append(center)
 		var top := reef_top(r)
-		var shape := RoomThemes.dome_shape(room)
 		var alone := room == isolated_room
 		var rocks: LowPoly = LowPoly.new() if alone else all["rocks"]
 		var decor := LowPoly.new()
@@ -385,8 +384,7 @@ func _build_static() -> void:
 			ContactShadow.append(shadow_v, shadow_c, center + Vector3(0, 0.06, 0), 5.2, 1.0)
 		# Algas en coordenadas locales: el vaivén del shader depende de la altura del vértice
 		Diorama.decor(decor, Vector3.ZERO, top, r)
-		Diorama.dome_glass(glass, center, shape)
-		Diorama.dome_frame(frame, center, shape)
+		Diorama.module(room, center, top, RoomThemes.theme(room)["accent"], frame, glass, lights)
 		RoomThemes.build(room, center, top, props, lights, holder)
 		var cells: Array = []
 		for c in GameState.annex_cells(room).slice(0, GameState.room_platforms(room)):

@@ -117,14 +117,17 @@ tecnología con brillos y piezas extra.
 - Las algas y los corales se mecen con la corriente.
 
 Hecho (V3, `scripts/world/sea_life.gd`; solo lee GameState, todo en pocas MultiMesh y animado en la GPU):
-- **Visitantes:** 5 personitas por grupo activo (máx. 70), con camiseta y gorra del color de su grupo
-  (`color` de data/visitors.json); dan vueltas dentro de las salas abiertas y van y vienen junto a los pasillos.
+- **Visitantes:** 5 personitas chibi (cabeza grande, se distinguen en la vista intermedia) por grupo activo
+  (máx. 70), con camiseta y gorra del color de su grupo (`color` de data/visitors.json); dan vueltas dentro de
+  las salas abiertas, pasean por el paseo y las bahías de delante de cada sala y van y vienen por los pasillos.
 - **Submarino de suministros** (naranja): cada 48 s llega al muelle del Centro de buceo (o a la torre si aún no
   está abierto), descarga una caja y se va.
-- **Fauna por fuera:** 5 tortugas y 3 mantas que cruzan despacio a distintas alturas; tres bancos salvajes que
-  rodean el macizo; la ballena del Santuario.
-- **Pecio** escorado al pie del macizo (abajo a la izquierda de la fosa), con mástil roto, algas que se mecen,
-  corales pequeños y su banco de peces.
+- **Fauna por fuera:** 12 tortugas y 6 mantas que cruzan despacio por todo el macizo (por delante de las
+  terrazas, a poca altura, y algunas en diagonal por encima), con las salidas escalonadas: en cada zona pasa una
+  cada 20-30 s. Tres bancos salvajes rodean el macizo; la ballena del Santuario.
+- **Pecio** escorado al pie del macizo, a la derecha de la fosa (zona iluminada, visible en la vista general),
+  con mástil roto y un farol tenue, ojos de buey encendidos, un halo de luz en la arena, algas que se mecen,
+  corales pequeños y un banco de peces luminosos.
 - **Partículas:** nieve marina que cae sobre todo el macizo y burbujas que suben de las grietas del acantilado.
 - Siempre hay al menos 5 cosas moviéndose en pantalla (peces, nieve, burbujas, fauna, visitantes, submarino).
 

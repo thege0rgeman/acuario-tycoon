@@ -10,8 +10,8 @@ void vertex() {
 	v_group = INSTANCE_CUSTOM.rgb;
 	v_mark = COLOR.a;
 	float step_t = TIME * 8.0 + INSTANCE_CUSTOM.a * 6.2832;
-	if (VERTEX.y < 0.09) {
-		VERTEX.z += sin(step_t) * sign(VERTEX.x) * (0.09 - VERTEX.y) * 0.8;
+	if (VERTEX.y < 0.07) {
+		VERTEX.z += sin(step_t) * sign(VERTEX.x) * (0.07 - VERTEX.y) * 0.9;
 	}
 	VERTEX.y += abs(sin(step_t)) * 0.012;
 }
@@ -22,5 +22,5 @@ void fragment() {
 	ROUGHNESS = 0.8;
 	RIM = 0.4;
 	RIM_TINT = 0.25;
-	EMISSION = ALBEDO * 0.15;
+	EMISSION = ALBEDO * (0.15 + 0.25 * v_mark);  // el color del grupo se lee de lejos
 }

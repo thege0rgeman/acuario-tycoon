@@ -23,9 +23,9 @@ const PROP_SHADER = preload("res://assets/shaders/prop_anim.gdshader")
 
 const PER_GROUP := 5          # personitas por grupo activo
 const MAX_VISITORS := 70
-const VISITOR_SIZE := 1.25
+const VISITOR_SIZE := 2.5     # chibi: cabeza grande; se distinguen en la vista intermedia
 const SUB_CYCLE := 48.0       # s entre llegadas del submarino de suministros
-const WRECK := Vector3(-12.5, 57.5, 0.0)  # pecio: (u, v, altura) al pie del macizo
+const WRECK := Vector3(9.5, 54.0, 0.0)  # pecio: (u, v, altura) al pie del macizo, junto a la fosa
 const BIG_BOX := AABB(Vector3(-90, -5, -90), Vector3(180, 50, 180))
 
 var grid: Node3D
@@ -76,11 +76,11 @@ func _build_visitors() -> void:
 	dark.a = 0.0
 	var mark := Color(1, 1, 1, 1)  # camiseta y gorra: color del grupo
 	for side in [-1.0, 1.0]:
-		lp.box(Vector3(side * 0.025, 0.045, 0), Vector3(0.035, 0.09, 0.04), dark)
-	lp.cylinder(Vector3(0, 0.08, 0), Vector3(0, 0.2, 0), 0.055, 0.042, mark, 5)
-	lp.sphere(Vector3(0, 0.26, 0), Vector3.ONE * 0.065, skin, 5, 3)
-	lp.cylinder(Vector3(0, 0.3, 0), Vector3(0, 0.33, 0), 0.066, 0.055, mark, 5)
-	lp.box(Vector3(0, 0.302, 0.06), Vector3(0.09, 0.012, 0.05), mark)  # visera
+		lp.box(Vector3(side * 0.024, 0.035, 0), Vector3(0.032, 0.07, 0.036), dark)
+	lp.cylinder(Vector3(0, 0.065, 0), Vector3(0, 0.16, 0), 0.05, 0.04, mark, 5)
+	lp.sphere(Vector3(0, 0.235, 0), Vector3.ONE * 0.092, skin, 6, 3)  # cabeza grande (chibi)
+	lp.cylinder(Vector3(0, 0.29, 0), Vector3(0, 0.33, 0), 0.094, 0.07, mark, 6)
+	lp.box(Vector3(0, 0.292, 0.08), Vector3(0.12, 0.014, 0.07), mark)  # visera
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
@@ -116,6 +116,21 @@ func _refresh_visitors() -> void:
 		var d := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
 		var side := d.cross(Vector3.UP) * 0.85
 		paths.append([a + d * 2.9 + side + Vector3(0, 0.05, 0), b - d * 2.9 + side + Vector3(0, 0.05, 0)])
+	# Bahías y pasillo delante de cada sala abierta: paseo delante del cristal, dos pasillos entre las
+	# columnas de bahías y el borde de delante (coordenadas locales u, v de la sala)
+	var walks: Array = []
+	var off0: Array = DataLoader.annex_offsets()[0]
+	for r: int in rooms:
+		var cell: Vector2i = GameState.reefs[r]["cell"]
+		var c: Vector3 = grid.reef_center(cell)
+		var by: float = grid.cell_to_world(cell + Vector2i(int(off0[0]), int(off0[1]))).y + 0.03
+		var lb := Station.basis()
+		var at := func(u: float, v: float) -> Vector3: return Vector3(c.x, by, c.z) + lb * Vector3(u, 0, v)
+		var front := 2.85 * Diorama.module_scale(r + 1)
+		walks.append([at.call(-2.6, front), at.call(2.6, front)])
+		walks.append([at.call(-1.3, front), at.call(-1.3, 6.4)])
+		walks.append([at.call(1.3, front), at.call(1.3, 6.4)])
+		walks.append([at.call(-2.6, 6.55), at.call(2.6, 6.55)])
 	var groups: Dictionary = DataLoader.visitor_groups()
 	var mm := _visitors.multimesh
 	var total := mini(MAX_VISITORS, _group_count * PER_GROUP)
@@ -128,8 +143,9 @@ func _refresh_visitors() -> void:
 		var g: Dictionary = GameState.active_groups[k / PER_GROUP]
 		var col := Color(str((groups.get(str(g.get("type", "")), {}) as Dictionary).get("color", "#FFC857")))
 		var wk := {}
-		if k % 3 == 2 and not paths.is_empty():
-			var p: Array = paths[rng.randi() % paths.size()]
+		var kind := k % 5  # 0, 1: dentro de la sala · 2, 3: bahías y paseo delantero · 4: pasillos
+		if kind >= 2 and (kind < 4 or not paths.is_empty()):
+			var p: Array = walks[rng.randi() % walks.size()] if kind < 4 else paths[rng.randi() % paths.size()]
 			var a: Vector3 = p[0]
 			var b: Vector3 = p[1]
 			wk = {"ring": false, "a": a, "b": b, "len": a.distance_to(b), "v": rng.randf_range(0.35, 0.55), "t0": rng.randf() * 100.0}
@@ -229,15 +245,46 @@ func _face(dir: Vector3) -> void:
 
 # ------------------------------------------------------------------ fauna por fuera
 
+## Tortugas y mantas: muchos recorridos repartidos por todo el macizo (también por delante de las
+## terrazas, a poca altura sobre ellas) y en varias direcciones, con las fases escalonadas: casi
+## siempre hay alguna cruzando (en cada zona pasa una cada 20-30 s).
 func _build_drifters() -> void:
-	# [malla, uniforms, recorridos: [v, altura, sentido, vueltas/s, fase, tamaño]]
-	var turtles := [[8.0, 17.0, 1.0, 1.0 / 110.0, 0.05, 1.6], [40.0, 10.5, -1.0, 1.0 / 130.0, 0.3, 1.5], [24.0, 14.0, 1.0, 1.0 / 120.0, 0.55, 1.4],
-		[14.0, 15.5, -1.0, 1.0 / 125.0, 0.8, 1.5], [33.0, 11.5, 1.0, 1.0 / 115.0, 0.92, 1.4]]
-	var mantas := [[19.0, 18.5, -1.0, 1.0 / 95.0, 0.2, 2.0], [50.0, 7.5, 1.0, 1.0 / 105.0, 0.5, 2.2], [11.0, 20.0, 1.0, 1.0 / 100.0, 0.75, 1.9]]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2024
+	var turtles: Array = []
+	var mantas: Array = []
+	var n := 18
+	for i in n:
+		var v := lerpf(2.0, 54.0, (i + rng.randf_range(0.0, 0.8)) / n)
+		var u := rng.randf_range(-10.0, 10.0)
+		var ground := _terrace_height(v)
+		var dir := Station.U_AXIS * (1.0 if i % 2 == 0 else -1.0)
+		var y := ground + rng.randf_range(4.0, 6.5)  # por delante de la terraza, sobre las cúpulas
+		if i % 3 == 2:
+			# En diagonal o cuesta abajo: más alto, por encima de todo
+			dir = ((Station.V_AXIS if i % 6 == 2 else -Station.V_AXIS) + Station.U_AXIS * rng.randf_range(-0.6, 0.6)).normalized()
+			y = 17.0 + rng.randf_range(0.0, 3.0)
+		var speed := rng.randf_range(1.0, 1.4)  # m/s: despacio
+		var path := [u, v, y, dir, speed / 140.0, float(i) / n + rng.randf_range(0.0, 0.03)]
+		if i % 3 == 1:
+			path.append(rng.randf_range(1.8, 2.3))
+			mantas.append(path)
+		else:
+			path.append(rng.randf_range(1.4, 1.7))
+			turtles.append(path)
 	_drift_group("Tortugas", _turtle_mesh(), turtles, {"flap_amount": 0.55, "flap_speed": 1.2, "wing_from": 0.22})
 	_drift_group("Mantas", _manta_mesh(), mantas, {"flap_amount": 0.32, "flap_speed": 1.0, "wing_from": 0.18})
 
 
+## Altura aproximada de la roca a una distancia v (terraza en la que cae).
+static func _terrace_height(v: float) -> float:
+	for t: Array in Station.TERRACES:
+		if v < float(t[1]):
+			return float(t[0])
+	return 0.3
+
+
+## [u, v, altura, dirección, vueltas/s, fase, tamaño]: el recorrido (140 m) pasa por (u, v, altura).
 func _drift_group(n: String, mesh: ArrayMesh, paths: Array, params: Dictionary) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -246,10 +293,10 @@ func _drift_group(n: String, mesh: ArrayMesh, paths: Array, params: Dictionary) 
 	mm.instance_count = paths.size()
 	for i in paths.size():
 		var p: Array = paths[i]
-		var dir := Station.U_AXIS * float(p[2])
-		var b := Basis(dir, Vector3.UP, dir.cross(Vector3.UP)).scaled(Vector3.ONE * float(p[5]))
-		mm.set_instance_transform(i, Transform3D(b, Station.uvy(0.0, float(p[0]), float(p[1]))))
-		mm.set_instance_custom_data(i, Color(float(p[4]), float(p[3]), 140.0, 0.0))
+		var dir: Vector3 = p[3]
+		var b := Basis(dir, Vector3.UP, dir.cross(Vector3.UP)).scaled(Vector3.ONE * float(p[6]))
+		mm.set_instance_transform(i, Transform3D(b, Station.uvy(float(p[0]), float(p[1]), float(p[2]))))
+		mm.set_instance_custom_data(i, Color(float(p[5]), float(p[4]), 140.0, 0.0))
 	var mi := MultiMeshInstance3D.new()
 	mi.name = n
 	mi.multimesh = mm
@@ -307,9 +354,9 @@ func _build_wild_fish() -> void:
 		[2, Vector3.ZERO, 16, 33.0, 16.0, 0.05, 2.2],
 		[1, Vector3.ZERO, 14, 27.0, 9.0, -0.06, 2.0],
 		[1, Station.uvy(-2.0, 16.0, 0.0), 12, 13.0, 13.5, 0.09, 1.8],
-		[2, wreck, 8, 3.2, 1.4, 0.3, 1.2],
+		[6, wreck, 12, 3.0, 1.6, 0.35, 1.5],
 	]
-	for tier in [1, 2]:
+	for tier in [1, 2, 6]:
 		var list: Array = schools.filter(func(s: Array) -> bool: return int(s[0]) == tier)
 		var n := 0
 		for s: Array in list:
@@ -338,6 +385,7 @@ func _build_wild_fish() -> void:
 		var mat := ShaderMaterial.new()
 		mat.shader = FISH_SHADER
 		mat.set_shader_parameter("wag_speed", 8.0)
+		mat.set_shader_parameter("glow", float(FishView.SPECIES[tier]["glow"]) * 1.5)  # los del pecio brillan
 		mi.material_override = mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.custom_aabb = BIG_BOX
@@ -392,6 +440,20 @@ func _build_wreck() -> void:
 		lp.sphere(Vector3(rng.randf_range(-2.5, 2.5), rng.randf_range(0.3, 0.9), 1.0 * (1.0 if k % 2 == 0 else -1.0)),
 			Vector3.ONE * rng.randf_range(0.08, 0.15), [Color("#FF6FA8"), Color("#B07CFF"), Color("#FF9A3C")][k % 3], 5, 2)
 	var pos := Station.uvy(WRECK.x, WRECK.y, WRECK.z)
+	# Farol tenue colgado del mástil y ojos de buey encendidos: llaman la atención desde lejos
+	var glow := LowPoly.new()
+	glow.sphere(Vector3(0.72, 2.75, 0.33), Vector3.ONE * 0.16, Color("#FFC46B"), 6, 3)
+	for k in 3:
+		glow.sphere(Vector3(-1.4 + k * 0.9, 0.62, 0.98), Vector3(0.09, 0.09, 0.03), Color("#7FF6FF"), 5, 2)
+	var gm := MeshInstance3D.new()
+	gm.name = "LucesPecio"
+	gm.mesh = glow.commit(false)
+	var gmat := ShaderMaterial.new()
+	gmat.shader = PROP_SHADER
+	gmat.set_shader_parameter("emission", 3.0)
+	gm.material_override = gmat
+	gm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(gm)
 	var mi := MeshInstance3D.new()
 	mi.name = "Pecio"
 	mi.mesh = lp.commit()
@@ -400,6 +462,31 @@ func _build_wreck() -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.basis = Basis(Vector3.UP, deg_to_rad(25.0)) * Basis(Vector3.RIGHT, deg_to_rad(-16.0))
 	add_child(mi)
+	gm.transform = mi.transform
+	# Halo: luz tenue en la arena alrededor del pecio
+	var halo := MeshInstance3D.new()
+	halo.name = "HaloPecio"
+	var hq := QuadMesh.new()
+	hq.size = Vector2(9, 9)
+	hq.orientation = PlaneMesh.FACE_Y
+	halo.mesh = hq
+	var hmat := StandardMaterial3D.new()
+	hmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0.55, 0.95, 1.0, 0.35))
+	grad.set_color(1, Color(0.55, 0.95, 1.0, 0.0))
+	var gt := GradientTexture2D.new()
+	gt.gradient = grad
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	hmat.albedo_texture = gt
+	halo.material_override = hmat
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	halo.position = pos + Vector3(0, 0.12, 0)
+	add_child(halo)
 	# Algas (kelp) alrededor, que se mecen
 	var kelp := LowPoly.new()
 	for k in 9:

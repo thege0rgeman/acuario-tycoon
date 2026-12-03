@@ -1,7 +1,7 @@
 extends Node3D
 ## Dibuja los arrecifes de GameState: base de roca, corales con forma propia por tier
 ## (coral_models.gd), crecimiento al construir, blanqueamiento según la salud y una cúpula de
-## cristal por sala. La siguiente sala se ve como silueta fantasma.
+## cristal por sala. (La siguiente sala la dibuja station_life.gd: plano holográfico y obras.)
 ## Rendimiento: los corales van en una MultiMesh por tier y las marcas de ranura libre en otra;
 ## las piezas fijas de todas las salas, juntas en pocas mallas (diorama.gd).
 
@@ -39,6 +39,9 @@ var _glow_material: ShaderMaterial  # atrezo que brilla (letreros, luces, biolum
 var _highlight := false
 var _annex_glow: MeshInstance3D  # plataformas de equipos resaltadas al colocar equipos
 var _rng := RandomNumberGenerator.new()
+## Sala que se construye en su propio nodo "Sala%d" (para animarla); las demás van juntas en
+## pocas mallas para toda la Estación (menos llamadas de dibujo).
+var isolated_room := -1
 
 
 func setup(sand_grid: Node3D) -> void:
@@ -62,7 +65,9 @@ func setup(sand_grid: Node3D) -> void:
 	Events.maintenance_done.connect(refresh)
 	Events.sim_tick.connect(func(_dt: float) -> void: refresh())
 	Events.game_loaded.connect(rebuild)
-	Events.room_opened.connect(func(_n: int) -> void: rebuild())
+	Events.room_opened.connect(func(n: int) -> void:
+		isolated_room = n  # la sala recién abierta va aparte: station_life.gd anima su apertura
+		rebuild())
 	Events.reef_changed.connect(func(_r: int) -> void: rebuild())
 
 
@@ -88,9 +93,6 @@ func rebuild() -> void:
 	_markers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_markers)
 	_build_static()
-	var next := GameState.next_room()
-	if next > 0:
-		_build_ghost(next)
 	refresh()
 	# Sin animación al reconstruir
 	for row: Array in _slots:
@@ -103,28 +105,6 @@ func rebuild() -> void:
 ## Centro (en el suelo) del arrecife de una sala.
 func _room_center(cell: Vector2i) -> Vector3:
 	return grid.reef_center(cell)
-
-
-## Silueta de la siguiente sala: cúpula fantasma turquesa y la huella de la roca.
-func _build_ghost(room_number: int) -> void:
-	var room := GameState.room_data(room_number)
-	var center := _room_center(Vector2i(int(room["reef_cell"][0]), int(room["reef_cell"][1])))
-	add_child(_dome(center, true, RoomThemes.dome_shape(room_number)))  # silueta de la sala que viene
-	var outline := MeshInstance3D.new()
-	var disc := CylinderMesh.new()
-	disc.top_radius = DOME_RADIUS
-	disc.bottom_radius = DOME_RADIUS
-	disc.height = 0.04
-	disc.radial_segments = 20
-	outline.mesh = disc
-	outline.position = center + Vector3(0, 0.2, 0)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.25, 0.88, 0.77, 0.12)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	outline.material_override = mat
-	outline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(outline)
 
 
 ## Muestra u oculta el resaltado de las ranuras libres (modo colocar).
@@ -195,7 +175,7 @@ func _sync_layout() -> void:
 			var id := str(slot["coral"])
 			var tier := int(DataLoader.corals()[id]["tier"])
 			var prev: Dictionary = old[r][s] if r < old.size() and s < (old[r] as Array).size() else {}
-			var gkey := r * 10 + tier
+			var gkey := (r / 5) * 10 + tier  # por tramo de 5 salas: pocas llamadas de dibujo
 			var d := {"coral": id, "tier": tier, "key": gkey, "index": int(counts.get(gkey, 0)),
 				"scale": Vector3.ONE * 0.05, "target": Vector3.ONE * 0.05,
 				# Los abanicos miran a la cámara; el resto, orientación al azar.
@@ -369,6 +349,14 @@ func _build_static() -> void:
 	var glasses: Array = []
 	var frame_mat := LowPoly.vertex_color_material(0.4)
 	var solid_mat := LowPoly.vertex_color_material()
+	# Piezas fijas de todas las salas juntas (la sala aislada lleva las suyas)
+	var all := {"rocks": LowPoly.new(), "glass": LowPoly.new(), "frame": LowPoly.new(), "props": LowPoly.new(), "lights": LowPoly.new()}
+	var all_holder := Node3D.new()
+	all_holder.name = "Salas"
+	add_child(all_holder)
+	var all_glass := ShaderMaterial.new()
+	all_glass.shader = GLASS_SHADER
+	all_glass.set_shader_parameter("vertex_tint", true)
 	for r in GameState.reefs.size():
 		var room := r + 1
 		var cell: Vector2i = GameState.reefs[r]["cell"]
@@ -376,15 +364,20 @@ func _build_static() -> void:
 		centers.append(center)
 		var top := reef_top(r)
 		var shape := RoomThemes.dome_shape(room)
-		var rocks := LowPoly.new()
+		var alone := room == isolated_room
+		var rocks: LowPoly = LowPoly.new() if alone else all["rocks"]
 		var decor := LowPoly.new()
-		var glass := LowPoly.new()
-		var frame := LowPoly.new()
-		var props := LowPoly.new()
-		var lights := LowPoly.new()
+		var glass: LowPoly = LowPoly.new() if alone else all["glass"]
+		var frame: LowPoly = LowPoly.new() if alone else all["frame"]
+		var props: LowPoly = LowPoly.new() if alone else all["props"]
+		var lights: LowPoly = LowPoly.new() if alone else all["lights"]
 		var holder := Node3D.new()
 		holder.name = "Sala%d" % room
-		add_child(holder)
+		if alone:
+			add_child(holder)
+		else:
+			all_holder.add_child(holder)
+		var glass_from := glass.mark()
 		Diorama.rock(rocks, center, top, r)
 		ContactShadow.append(shadow_v, shadow_c, center + Vector3(0, 0.05, 0), Diorama.ROCK_RADIUS * 1.4, 0.6)
 		if RoomThemes.theme(room).get("dark", false):
@@ -400,10 +393,17 @@ func _build_static() -> void:
 			cells.append(grid.cell_to_world(c))
 		Diorama.annex(props, cells, center, Station.BAY_PITCH, Station.basis())  # bahías técnicas y atrezo, en una sola malla
 		Diorama.annex_glow(glow, cells, Station.BAY_PITCH, Station.basis())
-		_add_static(rocks.commit(false), solid_mat, true, holder)
 		var decor_mi := _add_static(decor.commit(false), _coral_material, false, holder)
 		decor_mi.position = center
 		decor_mi.set_instance_shader_parameter("sway", 1.4)
+		if not alone:
+			# Tinte y transparencia de esta cúpula, en sus vértices
+			var tint := RoomThemes.glass_tint(room)
+			tint.a = 0.22 if RoomThemes.theme(room).has("glass") else 0.05
+			for k in range(glass_from, glass.mark()):
+				glass._colors[k] = tint
+			continue
+		_add_static(rocks.commit(false), solid_mat, true, holder)
 		_add_static(props.commit(false), solid_mat, false, holder)
 		_add_static(lights.commit(false), _glow_material, false, holder)
 		frames.append([frame, holder])
@@ -413,6 +413,11 @@ func _build_static() -> void:
 		if RoomThemes.theme(room).has("glass"):
 			glass_mat.set_shader_parameter("base_alpha", 0.22)
 		glasses.append([glass, glass_mat, holder])
+	_add_static((all["rocks"] as LowPoly).commit(false), solid_mat, true, all_holder)
+	_add_static((all["props"] as LowPoly).commit(false), solid_mat, false, all_holder)
+	_add_static((all["lights"] as LowPoly).commit(false), _glow_material, false, all_holder)
+	_add_static((all["frame"] as LowPoly).commit(false), frame_mat, false, all_holder)
+	_add_static((all["glass"] as LowPoly).commit(false), all_glass, false, all_holder)
 	# (Los túneles de cristal sobre la arena los sustituyen los pasillos excavados del macizo, §10b)
 	for f: Array in frames:
 		_add_static((f[0] as LowPoly).commit(false), frame_mat, false, f[1])
@@ -437,21 +442,3 @@ func _add_static(mesh: ArrayMesh, mat: Material, shadows: bool, parent: Node3D =
 func set_annex_highlight(enabled: bool) -> void:
 	if _annex_glow != null:
 		_annex_glow.visible = enabled
-
-
-## Cúpula fantasma de la siguiente sala.
-func _dome(center: Vector3, ghost: bool, shape: Dictionary = {}) -> Node3D:
-	var lp := LowPoly.new()
-	Diorama.dome_glass(lp, center, shape)
-	var glass := MeshInstance3D.new()
-	glass.mesh = lp.commit(false)
-	var mat := ShaderMaterial.new()
-	mat.shader = GLASS_SHADER
-	if ghost:
-		mat.set_shader_parameter("ghost", 1.0)
-		mat.set_shader_parameter("tint", Color("#3fe0c5"))
-		mat.set_shader_parameter("base_alpha", 0.03)
-		mat.set_shader_parameter("rim_alpha", 0.45)
-	glass.material_override = mat
-	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return glass

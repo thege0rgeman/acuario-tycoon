@@ -115,10 +115,10 @@ func rebuild() -> void:
 	_update_turbines(0.0)
 
 
-## Zona de 8 x 8 casillas (unas 4 salas): las MultiMesh se agrupan por zona para que las de
-## fuera de cámara se descarten, sin multiplicar demasiado las llamadas de dibujo.
-static func _zone(cell: Vector2i) -> String:
-	return "z%d_%d|" % [cell.x / 8, cell.y / 8]
+## Zona de las MultiMesh de equipos. En la Estación Abisal se ve casi todo a la vez, así que una
+## sola zona (una llamada de dibujo por modelo) sale más barata que repartirlas por salas.
+static func _zone(_cell: Vector2i) -> String:
+	return "z|"
 
 
 static func _count(counts: Dictionary, key: String) -> int:

@@ -7,6 +7,8 @@ uniform vec3 tint : source_color = vec3(0.624, 0.953, 0.918);  // #9FF3EA (ARTE.
 uniform float base_alpha = 0.05;
 uniform float rim_alpha = 0.62;
 uniform float ghost = 0.0;
+// vertex_tint: varias cúpulas en una sola malla; cada una lleva su tinte (rgb) y su alfa (a) en el vértice
+uniform bool vertex_tint = false;
 
 varying float height;
 
@@ -16,11 +18,13 @@ void vertex() {
 
 void fragment() {
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
-	ALBEDO = tint;
+	vec3 t = vertex_tint ? pow(COLOR.rgb, vec3(2.2)) : tint;
+	float base = vertex_tint ? COLOR.a : base_alpha;
+	ALBEDO = t;
 	ROUGHNESS = 0.05;
 	SPECULAR = 0.8;
-	float a = base_alpha + fres * rim_alpha;
-	EMISSION = tint * fres * 0.18;  // borde de la cúpula visible también en la penumbra
+	float a = base + fres * rim_alpha;
+	EMISSION = t * fres * 0.18;  // borde de la cúpula visible también en la penumbra
 	if (ghost > 0.5) {
 		float scan = smoothstep(0.92, 1.0, sin(height * 6.0 - TIME * 1.5) * 0.5 + 0.5);
 		EMISSION = tint * (fres * 0.6 + scan * 0.4);

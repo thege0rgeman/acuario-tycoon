@@ -6,6 +6,7 @@ extends Node3D
 const DataLoader = preload("res://scripts/core/data_loader.gd")
 const Graphics = preload("res://scripts/world/graphics.gd")
 const Station = preload("res://scripts/world/station.gd")
+const StationLife = preload("res://scripts/world/station_life.gd")
 
 enum Mode { NONE, PLACE_CORAL, PLACE_EQUIPMENT, MOVE_EQUIPMENT }
 
@@ -38,6 +39,11 @@ func _ready() -> void:
 	_center_camera_on_rooms()
 
 	camera.tapped.connect(_on_world_tapped)
+	# Estados de las salas (siguiente, abriendo, todo abierto) y ventanas encendidas: ARTE.md §10b
+	var life: Node3D = StationLife.new()
+	life.name = "StationLife"
+	add_child(life)
+	life.setup(sand_grid, reef_view, camera)
 	hud.coral_selected.connect(start_placing_coral)
 	hud.equipment_selected.connect(start_placing_equipment)
 	hud.move_requested.connect(start_moving_equipment)

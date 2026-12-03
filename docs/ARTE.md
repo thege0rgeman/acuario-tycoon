@@ -105,7 +105,8 @@ Manda sobre la colocación de salas (decisión de Jordi).
 Nada de cúpulas sueltas sobre la arena. Hay un único edificio predeterminado, excavado en un gran macizo de roca
 submarino que ocupa el centro del mapa. Tiene 4-5 terrazas que bajan hacia la cámara hasta una fosa oscura, y una
 torre-ascensor de cristal y metal en el centro que sube hacia la superficie, con rayos de luz y un ascensor que sube
-y baja. Cuanto más abajo, más azul y oscuro.
+y baja. Cuanto más abajo, más azul y oscuro. En el macizo la roca es gris azulada (`#5F6870`, la pizarra enfriada hacia el metal) y el
+musgo va solo en manchas y matas con volumen (decisión de Jordi).
 
 Reparto orientativo (se ajusta para que quede bonito en vertical):
 

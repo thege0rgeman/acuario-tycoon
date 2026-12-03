@@ -13,6 +13,7 @@ var cell_size: float = 2.0
 var _sand: MeshInstance3D
 var _lines: MeshInstance3D
 var _dormant: MeshInstance3D  # huecos de las salas aún cerradas (ARTE.md §10b)
+var windows_material: ShaderMaterial  # ventanas: station_life.gd las enciende por grupos
 
 
 func build(cfg: Dictionary) -> void:
@@ -59,7 +60,9 @@ func _build_station() -> void:
 	var wi := MeshInstance3D.new()
 	wi.name = "Ventanas"
 	wi.mesh = win.commit(false)
-	wi.material_override = LowPoly.vertex_color_material(0.35)
+	windows_material = ShaderMaterial.new()
+	windows_material.shader = preload("res://assets/shaders/windows.gdshader")
+	wi.material_override = windows_material
 	wi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(wi)
 	var lift := MeshInstance3D.new()
@@ -85,7 +88,7 @@ func _build_dormant() -> void:
 	var lp := LowPoly.new()
 	var pilot := LowPoly.new()
 	for n in range(GameState.rooms_open + 1, Station.room_count() + 1):
-		Station.dormant_room(lp, pilot, n)
+		Station.dormant_room(lp, pilot, n, n == GameState.rooms_open + 1)
 	_dormant = MeshInstance3D.new()
 	_dormant.name = "SalasDormidas"
 	_dormant.mesh = lp.commit(false)

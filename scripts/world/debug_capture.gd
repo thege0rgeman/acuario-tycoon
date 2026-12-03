@@ -16,6 +16,7 @@ var _prefix := "captura"
 var _main: Node3D
 var _close: Array[int] = []  # --salas=7,12: solo vista general y primer plano de esas salas
 var _tris := false  # --tris: solo cuenta triángulos por parte del mundo y sale
+var _open_anim := false  # --abrir: vista general y la apertura de la sala siguiente a mitad
 
 
 func _ready() -> void:
@@ -30,6 +31,8 @@ func _ready() -> void:
 				_close.append(int(part))
 		elif arg == "--tris":
 			_tris = true
+		elif arg == "--abrir":
+			_open_anim = true
 		elif arg.begins_with("--prefix="):
 			_prefix = arg.substr(9)
 	DisplayServer.window_set_size(Vector2i(540, 1170))
@@ -65,7 +68,7 @@ func _run() -> void:
 		["equipos", eq, 10.0],
 		["sala_ultima", last, 18.0],
 	]
-	if not _close.is_empty():
+	if not _close.is_empty() or _open_anim:
 		shots = [shots[0]]
 		for n: int in _close:
 			var c: Array = GameState.room_data(n)["reef_cell"]
@@ -80,6 +83,15 @@ func _run() -> void:
 			1000.0 / maxf(1.0, Engine.get_frames_per_second()),
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
+	if _open_anim:
+		GameState._open_next_room()
+		await _wait(1.25)  # mitad de la apertura (2,5 s)
+		_save("apertura")
+		fps.append("apertura: %d llamadas de dibujo" % RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+		print("
+".join(fps))
+		get_tree().quit()
+		return
 	if not _close.is_empty():
 		print("
 ".join(fps))
@@ -109,6 +121,7 @@ func _run() -> void:
 ## Triángulos de la escena (geometría, sin contar pases de sombra) por nodo de primer nivel.
 func _count_triangles() -> void:
 	var totals := {}
+	var nodes := {}  # mallas visibles (aprox. llamadas de dibujo) por parte del mundo
 	var casters := 0
 	for node: Node in _main.find_children("*", "GeometryInstance3D", true, false):
 		var gi := node as GeometryInstance3D
@@ -135,6 +148,7 @@ func _count_triangles() -> void:
 		while top.get_parent() != _main:
 			top = top.get_parent()
 		totals[top.name] = int(totals.get(top.name, 0)) + tris
+		nodes[top.name] = int(nodes.get(top.name, 0)) + 1
 		var detail := "  %s/%s" % [top.name, str(gi.name).left(14)]
 		totals[detail] = int(totals.get(detail, 0)) + tris
 		if gi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
@@ -147,6 +161,7 @@ func _count_triangles() -> void:
 			continue
 		print("%s: %d k" % [k, int(totals[k]) / 1000])
 	print("TOTAL geometría: %d k triángulos · proyectan sombra: %d k" % [sum / 1000, casters / 1000])
+	print("Mallas visibles por parte: %s" % str(nodes))
 
 
 func _wait(seconds: float) -> void:

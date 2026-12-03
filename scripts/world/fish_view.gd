@@ -87,22 +87,38 @@ func _rebuild() -> void:
 	var per_key := {}
 	for g: Array in groups:
 		g[2] = maxi(1, int(round(g[2] * factor)))
-		var key := int(g[1]) * 10 + int(g[0])
+		var key := _key(int(g[1]), int(g[0]))
 		per_key[key] = int(per_key.get(key, 0)) + int(g[2])
 		_group(key)
 	for key: int in _multimeshes:
 		var mm: MultiMesh = (_multimeshes[key] as MultiMeshInstance3D).multimesh
+		(_multimeshes[key] as MultiMeshInstance3D).custom_aabb = _zone_box(key / 10)
 		var count := int(per_key.get(key, 0))
 		if mm.instance_count != count:
 			mm.instance_count = count
 		var i := 0
 		for g: Array in groups:
-			if int(g[1]) * 10 + int(g[0]) != key:
+			if _key(int(g[1]), int(g[0])) != key:
 				continue
 			i = _fill_school(mm, i, int(g[1]), int(g[0]), int(g[2]), bool(g[3]))
 
 
-## MultiMesh de una especie en una sala. Los peces se mueven en el shader, así que su caja
+## Grupo de una especie: por tramo de 5 salas (pocas llamadas de dibujo con la Estación entera).
+static func _key(reef: int, tier: int) -> int:
+	return (reef / 5) * 10 + tier
+
+
+## Caja de un tramo de salas (los peces se mueven en el shader: la caja cubre sus órbitas).
+func _zone_box(zone: int) -> AABB:
+	var box := AABB()
+	for r in range(zone * 5, mini(zone * 5 + 5, GameState.reefs.size())):
+		var center: Vector3 = grid.reef_center(GameState.reefs[r]["cell"])
+		var b := AABB(center + Vector3(-7, -1, -7), Vector3(14, 7, 14))
+		box = b if r == zone * 5 else box.merge(b)
+	return box
+
+
+## MultiMesh de una especie en un tramo de salas. Los peces se mueven en el shader, así que su caja
 ## (custom_aabb) cubre la sala y los bancos salvajes de alrededor, no todo el mundo.
 func _group(key: int) -> void:
 	if _multimeshes.has(key):
@@ -118,9 +134,7 @@ func _group(key: int) -> void:
 	mmi.multimesh = mm
 	mmi.material_override = _materials[tier]
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var cell: Vector2i = GameState.reefs[reef]["cell"]
-	var center: Vector3 = grid.reef_center(cell)
-	mmi.custom_aabb = AABB(center + Vector3(-7, -1, -7), Vector3(14, 7, 14))
+	mmi.custom_aabb = _zone_box(reef)
 	add_child(mmi)
 	_multimeshes[key] = mmi
 

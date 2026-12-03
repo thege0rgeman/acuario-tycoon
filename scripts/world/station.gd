@@ -33,7 +33,12 @@ const TERRACES := [
 ]
 ## Pasillos excavados: [sala de la que sale, sala a la que llega] (se encenderán por tramos)
 const CORRIDORS := [[1, 2], [1, 3], [2, 4], [1, 5], [3, 6], [4, 7], [5, 8], [6, 9], [8, 10], [8, 11], [10, 12], [7, 13], [6, 14], [11, 15]]
-const WINDOW_DARK := Color("#2B4C56")  # ventanas apagadas
+const WINDOW_FRAME := Color("#4E5B66")  # marco metálico de las hileras de ventanas
+## Roca gris azulada: la pizarra de ARTE.md §2 enfriada hacia el metal (decisión de Jordi)
+const ROCK_BLUE := Color("#5F6870")
+## Ventanas: el color del vértice no es un color, sino (grupo / 32, orden de encendido 0..1).
+## Grupos 0-15: pasillo n de CORRIDORS; 16 + i: franjas de la terraza i (windows.gdshader).
+const STRIP_GROUP := 16
 const KELP := Color("#35583A")
 const BACK_V := -15.0          # parte de atrás del macizo
 const TOWER := Vector3(0.0, 12.0, -7.0)  # pie de la torre-ascensor (u, altura, v)
@@ -184,7 +189,7 @@ static func bounds() -> Rect2:
 ## profundidad, ARTE.md §10b).
 static func rock_color(y: float, shade: float = 1.0) -> Color:
 	var t := clampf(1.0 - y / 12.0, 0.0, 1.0)
-	var c := Palette.ROCK.lerp(Color("#1A3550"), t * 0.8)
+	var c := ROCK_BLUE.lerp(Color("#1A3550"), t * 0.8)
 	var k := shade * (1.0 - 0.3 * t)
 	return Color(c.r * k, c.g * k, c.b * k)
 
@@ -245,8 +250,8 @@ static func build_massif(rock: LowPoly, glow: LowPoly, windows: LowPoly) -> void
 	for room in [13, 14, 15]:
 		var r: Array = ROOMS[room]
 		_ledge(rock, rng, float(r[0]), float(r[1]), float(r[2]))
-	for c: Array in CORRIDORS:
-		_level_corridor(rock, windows, int(c[0]), int(c[1]))
+	for ci in CORRIDORS.size():
+		_level_corridor(rock, windows, ci)
 	_tower(rock, glow)
 
 
@@ -271,7 +276,7 @@ static func _terrace(i: int, rock: LowPoly, windows: LowPoly, rng: RandomNumberG
 	for b in rows:
 		for a in cols:
 			var sh := 0.52 + rng.randf_range(-0.06, 0.06)
-			var col := rock_color(y, sh).lerp(Palette.MOSS.darkened(0.5), rng.randf_range(0.04, 0.2))
+			var col := rock_color(y, sh)
 			rock.tri_facing(top[b][a], top[b][a + 1], top[b + 1][a + 1], col)
 			rock.tri_facing(top[b][a], top[b + 1][a + 1], top[b + 1][a], col)
 	# Perímetro (lado izquierdo de atrás adelante, borde delantero, lado derecho hacia atrás)
@@ -316,26 +321,31 @@ static func _terrace(i: int, rock: LowPoly, windows: LowPoly, rng: RandomNumberG
 	# Ventanas apagadas: escalera de cada pasillo que baja a la terraza de abajo y franjas sueltas
 	var win := {}
 	var tube_from: Array = []
-	for c: Array in CORRIDORS:
-		var m := int(c[0])
-		var n := int(c[1])
+	if not nxt.is_empty():
+		# Hileras ordenadas: dos filas, una encima de otra, sobre las mismas columnas
+		var a0 := rng.randi_range(1, maxi(1, cols / 2 - 7))
+		for g in 2:
+			var start := a0 + g * (cols / 2)
+			var run := rng.randi_range(5, 7)
+			for k in [1, 2]:
+				for a in range(start, mini(start + run, cols)):
+					if bottoms[j0 + a] > -1.0 and bottoms[j0 + a + 1] > -1.0:
+						win[Vector2i(j0 + a, k)] = Vector2(STRIP_GROUP + i, float(a - start) / run)
+	for ci in CORRIDORS.size():
+		var m := int(CORRIDORS[ci][0])
+		var n := int(CORRIDORS[ci][1])
 		if terrace_of(m) != i or terrace_of(n) != i + 1:
 			continue
 		var am := _front_col(per, j0, cols, float(ROOMS[m][0]))
 		var an := _front_col(per, j0, cols, float(ROOMS[n][0]))
 		for k in B:
-			var lo := mini(roundi(lerpf(am, an, float(k) / B)), roundi(lerpf(am, an, float(k + 1) / B)))
-			var hi := maxi(roundi(lerpf(am, an, float(k) / B)), roundi(lerpf(am, an, float(k + 1) / B)))
-			for a in range(lo, hi + 1):
-				win[Vector2i(j0 + a, k)] = true
-		tube_from.append([grid[B][j0 + an], n])
-	if not nxt.is_empty():
-		for strip in 2:
-			var a0 := rng.randi_range(1, cols - 6)
-			var k := 1 + strip
-			for a in range(a0, a0 + rng.randi_range(3, 5)):
-				if bottoms[j0 + a] > -1.0 and bottoms[j0 + a + 1] > -1.0:
-					win[Vector2i(j0 + a, k)] = true
+			var x0 := roundi(lerpf(am, an, float(k) / B))
+			var x1 := roundi(lerpf(am, an, float(k + 1) / B))
+			var span := absi(x1 - x0) + 1
+			for e in span:
+				var a := x0 + e * signi(x1 - x0)
+				win[Vector2i(j0 + a, k)] = Vector2(ci, (k + float(e) / span) / B * 0.8)
+		tube_from.append([grid[B][j0 + an], n, ci])
 	# Caras del acantilado: estratos alternos (cálido / frío), musgo arriba, grietas
 	for j in per.size() - 1:
 		for k in B:
@@ -352,17 +362,25 @@ static func _terrace(i: int, rock: LowPoly, windows: LowPoly, rng: RandomNumberG
 			var col := rock_color(mid.y, (0.9 if k % 2 == 0 else 0.76) * (1.0 if is_front[j] else 0.8) + rng.randf_range(-0.05, 0.05))
 			if k % 2 == 1:
 				col = col.lerp(Color("#56707E"), 0.12)
-			if k == 0 and rng.randf() < 0.35:
-				col = col.lerp(Palette.MOSS.darkened(0.3), 0.4)
+			if k == 0 and rng.randf() < 0.12:
+				col = col.lerp(Palette.MOSS.darkened(0.3), 0.3)  # musgo, solo en manchas
 			rock.tri_facing(p00, p10, p11, col, face)
 			rock.tri_facing(p00, p11, p01, col, face)
 			if win.has(Vector2i(j, k)):
-				var c := (p00 + p10 + p01 + p11) / 4.0
-				var q := [c.lerp(p00, 0.6), c.lerp(p10, 0.6), c.lerp(p11, 0.6), c.lerp(p01, 0.6)]
+				# Marco metálico corrido (enlaza con el del tramo de al lado) y dos cristales
+				var info: Vector2 = win[Vector2i(j, k)]
+				var wc := Color(info.x / 32.0, info.y, 0.0)
+				var fq := [_bilerp(p00, p10, p01, p11, 0.0, 0.22), _bilerp(p00, p10, p01, p11, 1.0, 0.22), _bilerp(p00, p10, p01, p11, 1.0, 0.78), _bilerp(p00, p10, p01, p11, 0.0, 0.78)]
 				for e in 4:
-					q[e] += face * 0.05
-				windows.tri_facing(q[0], q[1], q[2], WINDOW_DARK, face)
-				windows.tri_facing(q[0], q[2], q[3], WINDOW_DARK, face)
+					fq[e] += face * 0.05
+				rock.tri_facing(fq[0], fq[1], fq[2], WINDOW_FRAME, face)
+				rock.tri_facing(fq[0], fq[2], fq[3], WINDOW_FRAME, face)
+				for x in [[0.1, 0.45], [0.55, 0.9]]:
+					var q := [_bilerp(p00, p10, p01, p11, x[0], 0.32), _bilerp(p00, p10, p01, p11, x[1], 0.32), _bilerp(p00, p10, p01, p11, x[1], 0.68), _bilerp(p00, p10, p01, p11, x[0], 0.68)]
+					for e in 4:
+						q[e] += face * 0.08
+					windows.tri_facing(q[0], q[1], q[2], wc, face)
+					windows.tri_facing(q[0], q[2], q[3], wc, face)
 			elif k > 0 and k < B - 1 and is_front[j] and rng.randf() < 0.06:
 				# Grieta: una raja oscura que baja por la cara
 				var a1 := p00.lerp(p10, 0.5) + face * 0.04
@@ -396,16 +414,39 @@ static func _terrace(i: int, rock: LowPoly, windows: LowPoly, rng: RandomNumberG
 		if n % 2 == 0:
 			var r := rng.randf_range(0.35, 0.85)
 			rock.sphere(w + Vector3(0, r * 0.25, 0), Vector3(r, r * 0.7, r * 0.9), rock_color(y, 0.85), 5, 3, 0.1, rng.randi())
-		else:
-			rock.sphere(w + Vector3(0, 0.03, 0), Vector3(rng.randf_range(0.6, 1.2), 0.1, rng.randf_range(0.5, 0.9)), Palette.MOSS.lerp(rock_color(y), 0.45), 5, 2)
+		elif n % 4 == 1:
+			_tuft(rock, rng, w)
 	# Tramo final de cada pasillo: del pie del acantilado a la cúpula de abajo
 	for tf: Array in tube_from:
 		var n: int = tf[1]
 		var o := room_origin(n)
 		var foot: Vector3 = tf[0]
-		_tube(rock, windows, Vector3(foot.x, o.y, foot.z) - V_AXIS * 0.3, o - V_AXIS * 2.0)
+		_tube(rock, windows, Vector3(foot.x, o.y, foot.z) - V_AXIS * 0.3, o - V_AXIS * 2.0, int(tf[2]), 0.8, 1.0)
 		# Compuerta redonda donde el pasillo sale de la roca
 		rock.cylinder(Vector3(foot.x, o.y + 0.5, foot.z) - V_AXIS * 0.35, Vector3(foot.x, o.y + 0.5, foot.z) - V_AXIS * 0.2, 0.62, 0.62, Palette.METAL.darkened(0.45), 8)
+
+
+## Punto de un cuadrilátero (p00 arriba izquierda, p10 arriba derecha, p01 abajo izquierda...).
+static func _bilerp(p00: Vector3, p10: Vector3, p01: Vector3, p11: Vector3, x: float, y: float) -> Vector3:
+	return p00.lerp(p10, x).lerp(p01.lerp(p11, x), y)
+
+
+## Mata de algas con volumen: hojas finas que salen del suelo, cada una con su inclinación.
+static func _tuft(rock: LowPoly, rng: RandomNumberGenerator, at: Vector3) -> void:
+	for b in 5:
+		var a := rng.randf() * TAU
+		var base := at + Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.0, 0.25)
+		var tip := base + Vector3(cos(a) * 0.2, rng.randf_range(0.4, 0.85), sin(a) * 0.2)
+		var col := Palette.MOSS.darkened(rng.randf_range(0.1, 0.4))
+		rock.cylinder(base, tip, 0.08, 0.0, col, 4)
+
+
+## Pasillo que llega a una sala (índice en CORRIDORS), o -1.
+static func corridor_into(room: int) -> int:
+	for ci in CORRIDORS.size():
+		if int(CORRIDORS[ci][1]) == room:
+			return ci
+	return -1
 
 
 ## Columna del borde delantero más cercana a u.
@@ -420,7 +461,9 @@ static func _front_col(per: Array[Vector3], j0: int, cols: int, u: float) -> int
 
 
 ## Pasillo medio enterrado entre dos salas a (casi) la misma altura, o hacia un saliente.
-static func _level_corridor(rock: LowPoly, windows: LowPoly, m: int, n: int) -> void:
+static func _level_corridor(rock: LowPoly, windows: LowPoly, ci: int) -> void:
+	var m := int(CORRIDORS[ci][0])
+	var n := int(CORRIDORS[ci][1])
 	var tm := terrace_of(m)
 	var tn := terrace_of(n)
 	if tm >= 0 and tn == tm + 1:
@@ -428,11 +471,11 @@ static func _level_corridor(rock: LowPoly, windows: LowPoly, m: int, n: int) -> 
 	var a := room_origin(m)
 	var b := room_origin(n)
 	var d := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
-	_tube(rock, windows, a + d * 2.0, b - d * 2.0)
+	_tube(rock, windows, a + d * 2.0, b - d * 2.0, ci, 0.0, 1.0)
 
 
 ## Tubo de pasillo medio hundido en la roca, con anillos y una franja de ventanas apagadas.
-static func _tube(rock: LowPoly, windows: LowPoly, a: Vector3, b: Vector3) -> void:
+static func _tube(rock: LowPoly, windows: LowPoly, a: Vector3, b: Vector3, group: int, o0: float, o1: float) -> void:
 	var len := a.distance_to(b)
 	if len < 0.4:
 		return
@@ -445,6 +488,12 @@ static func _tube(rock: LowPoly, windows: LowPoly, a: Vector3, b: Vector3) -> vo
 		side = -side
 	var up := (Vector3.UP * 0.94 - side * 0.34).normalized()
 	var steps := int(len / 0.8)
+	# Marco metálico corrido bajo los cristales
+	var fa := a + side * 0.4 + Vector3.UP * 0.1
+	var fb := b + side * 0.4 + Vector3.UP * 0.1
+	var fn := (side + Vector3.UP * 0.4).normalized()
+	rock.tri_facing(fa - up * 0.15, fb - up * 0.15, fb + up * 0.15, WINDOW_FRAME, fn)
+	rock.tri_facing(fa - up * 0.15, fb + up * 0.15, fa + up * 0.15, WINDOW_FRAME, fn)
 	for s in steps:
 		var c := a.lerp(b, (s + 0.5) / steps) + Vector3(0, 0.05, 0)
 		if s % 3 == 0:
@@ -453,9 +502,10 @@ static func _tube(rock: LowPoly, windows: LowPoly, a: Vector3, b: Vector3) -> vo
 		var p := c + side * 0.42 + Vector3.UP * 0.05
 		var n := (side + Vector3.UP * 0.4).normalized()
 		var du := d * 0.2
-		var dv := up * 0.11
-		windows.tri_facing(p - du - dv, p + du - dv, p + du + dv, WINDOW_DARK, n)
-		windows.tri_facing(p - du - dv, p + du + dv, p - du + dv, WINDOW_DARK, n)
+		var dv := up * 0.1
+		var wc := Color(group / 32.0, lerpf(o0, o1, (s + 0.5) / steps), 0.0)
+		windows.tri_facing(p - du - dv, p + du - dv, p + du + dv, wc, n)
+		windows.tri_facing(p - du - dv, p + du + dv, p - du + dv, wc, n)
 
 
 ## Saliente de roca de la pared exterior para una sala (13, 14 y 15): borde irregular con estratos.
@@ -473,7 +523,7 @@ static func _ledge(rock: LowPoly, rng: RandomNumberGenerator, u: float, v: float
 	var c := uvy(u, v + 1.2, y)
 	for i in n:
 		var j := (i + 1) % n
-		rock.tri_facing(c, top[i], top[j], rock_color(y, 0.62).lerp(Palette.MOSS.darkened(0.45), 0.2))
+		rock.tri_facing(c, top[i], top[j], rock_color(y, 0.55))
 		var out := (top[i] + top[j]) / 2.0 - c
 		rock.tri_facing(top[i], mid[i], mid[j], rock_color(y - 0.8, 0.9), out)
 		rock.tri_facing(top[i], mid[j], top[j], rock_color(y - 0.8, 0.9), out)
@@ -511,7 +561,8 @@ static func tower_base() -> Vector3:
 
 ## Sala dormida: medio hundida en la roca y del color de la piedra (cúpula baja tapada de algas,
 ## compuerta redonda y una luz piloto tenue). Nunca llama más la atención que una sala abierta.
-static func dormant_room(lp: LowPoly, pilot: LowPoly, room: int) -> void:
+## Con hole_only (la sala siguiente) solo queda el hueco: suelo y rocas; las obras van aparte.
+static func dormant_room(lp: LowPoly, pilot: LowPoly, room: int, hole_only: bool = false) -> void:
 	var o := room_origin(room)
 	var stone := rock_color(o.y, 0.8)
 	var m := SphereMesh.new()
@@ -520,7 +571,10 @@ static func dormant_room(lp: LowPoly, pilot: LowPoly, room: int) -> void:
 	m.is_hemisphere = true
 	m.radial_segments = 10
 	m.rings = 3
-	lp.add_mesh(m, Transform3D(Basis.from_scale(Vector3(2.0, 1.15, 2.0)), o + Vector3(0, -0.45, 0)), stone.lerp(Palette.METAL, 0.12))
+	if hole_only:
+		lp.cylinder(o + Vector3(0, -0.05, 0), o + Vector3(0, 0.05, 0), 2.1, 2.1, stone.darkened(0.3), 12)
+	else:
+		lp.add_mesh(m, Transform3D(Basis.from_scale(Vector3(2.0, 1.15, 2.0)), o + Vector3(0, -0.45, 0)), stone.lerp(Palette.METAL, 0.12))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = room * 31
 	# Rocas alrededor: la cúpula sale de la piedra
@@ -530,6 +584,8 @@ static func dormant_room(lp: LowPoly, pilot: LowPoly, room: int) -> void:
 			continue  # delante de la compuerta, nada
 		var r := rng.randf_range(0.45, 0.75)
 		lp.sphere(o + Vector3(cos(a) * 2.05, r * 0.15, sin(a) * 2.05), Vector3(r, r * 0.65, r), rock_color(o.y, 0.85), 5, 3, 0.1, rng.randi())
+	if hole_only:
+		return
 	# Algas que tapan el cristal
 	var alga := Palette.MOSS.lerp(stone, 0.5).darkened(0.15)
 	for i in 8:

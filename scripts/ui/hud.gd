@@ -5,6 +5,7 @@ extends Control
 ## de información y mensajes. Entre arriba y abajo tapa como mucho el 25 % de la pantalla.
 
 signal coral_selected(coral_id: String)
+signal quality_changed  # se cambió la calidad gráfica en Ajustes
 signal equipment_selected(type_id: String)
 signal move_requested(equipment_index: int)
 signal placement_cancelled
@@ -417,6 +418,15 @@ func _refresh_alerts() -> void:
 
 # --- Ajustes: calidad gráfica (ARTE.md §9) -----------------------------------------
 
+## Marca el botón de la calidad actual (el resto, en secundario).
+func _mark_quality(row: HBoxContainer) -> void:
+	for i in row.get_child_count():
+		var b := row.get_child(i) as Button
+		var on: bool = Graphics.LEVELS[i] == Graphics.level()
+		b.set_pressed_no_signal(on)
+		b.theme_type_variation = &"" if on else &"SecondaryButton"
+
+
 func _build_settings() -> void:
 	var gear := Button.new()
 	gear.flat = true
@@ -452,11 +462,9 @@ func _build_settings() -> void:
 		if Graphics.level() != lvl:
 			b.theme_type_variation = &"SecondaryButton"
 		b.pressed.connect(func() -> void:
-			if Graphics.level() == lvl:
-				_settings.visible = false
-				return
 			Graphics.set_level(lvl)
-			get_tree().reload_current_scene())  # se vuelve a montar el mundo con la calidad nueva
+			_mark_quality(row)
+			quality_changed.emit())  # main.gd la aplica en vivo
 		row.add_child(b)
 	box.add_child(row)
 	var close := UI.fixed_button("Cerrar", 260.0)

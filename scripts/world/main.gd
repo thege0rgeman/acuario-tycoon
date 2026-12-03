@@ -24,12 +24,12 @@ enum Mode { NONE, PLACE_CORAL, PLACE_EQUIPMENT, MOVE_EQUIPMENT }
 var mode: Mode = Mode.NONE
 var mode_item: String = ""   # coral o tipo de equipo que se coloca
 var moving_index: int = -1   # equipo que se mueve
+var _sun_shadows := true     # si la escena trae sombras del sol (la calidad baja las quita)
 
 
 func _ready() -> void:
 	var cfg := DataLoader.config()
-	# Pase final de pantalla: tilt-shift según la calidad gráfica (ARTE.md §3, §9)
-	($PostFX/Rect.material as ShaderMaterial).set_shader_parameter("tilt_shift", 1.0 if Graphics.tilt_shift_enabled() else 0.0)
+	_sun_shadows = ($Sun as DirectionalLight3D).shadow_enabled
 	sand_grid.build(cfg.get("world", {}))
 	reef_view.setup(sand_grid)
 	equipment_view.setup(sand_grid)
@@ -56,9 +56,9 @@ func _ready() -> void:
 	juice.name = "Juice"
 	add_child(juice)
 	juice.setup(sand_grid, reef_view, equipment_view)
-	# Calidad gráfica (ARTE.md §9): sombras y partículas; la primera vez se elige sola según los FPS
-	($Sun as DirectionalLight3D).shadow_enabled = ($Sun as DirectionalLight3D).shadow_enabled and Graphics.shadows_enabled()
-	Graphics.apply_particles(self)
+	# Calidad gráfica (ARTE.md §9); la primera vez se elige sola según los FPS
+	apply_quality()
+	hud.quality_changed.connect(apply_quality)
 	if not Graphics.has_choice():
 		_pick_quality.call_deferred()
 	hud.coral_selected.connect(start_placing_coral)
@@ -67,21 +67,31 @@ func _ready() -> void:
 	hud.placement_cancelled.connect(stop_mode)
 
 
-## Primer arranque: mide los FPS unos segundos (con la calidad media) y elige la calidad. Si no es
-## la media, vuelve a montar el mundo con la elegida.
+## Aplica la calidad gráfica en vivo: tilt-shift, sombras del sol, partículas y peces. El umbral
+## del LOD lo leen reef_view y fish_view en cada fotograma, así que también cambia al momento.
+func apply_quality() -> void:
+	($PostFX/Rect.material as ShaderMaterial).set_shader_parameter("tilt_shift", 1.0 if Graphics.tilt_shift_enabled() else 0.0)
+	($Sun as DirectionalLight3D).shadow_enabled = _sun_shadows and Graphics.shadows_enabled()
+	Graphics.apply_particles(self)
+	fish_view.set("_dirty", true)  # recuenta los peces con la parte nueva
+
+
+## Primer arranque: espera 5 s (carga y primeros fotogramas, que van a tirones), mide 4 s con la
+## calidad media y elige según la mediana del tiempo por fotograma (no le afectan los tirones sueltos).
 func _pick_quality() -> void:
-	await get_tree().create_timer(1.5).timeout  # que pase la carga
-	var frames := 0
+	await get_tree().create_timer(5.0).timeout
+	var times: Array[float] = []
 	var t0 := Time.get_ticks_usec()
-	while Time.get_ticks_usec() - t0 < 4000000:
+	var last := t0
+	while last - t0 < 4000000:
 		await get_tree().process_frame
-		frames += 1
-	var fps := frames / ((Time.get_ticks_usec() - t0) / 1000000.0)
-	var chosen := Graphics.level_for_fps(fps)
-	var before := Graphics.level()
-	Graphics.set_level(chosen)
-	if chosen != before:
-		get_tree().reload_current_scene()
+		var now := Time.get_ticks_usec()
+		times.append(float(now - last))
+		last = now
+	times.sort()
+	var median := times[times.size() / 2] / 1000000.0
+	Graphics.set_level(Graphics.level_for_fps(1.0 / maxf(median, 0.0001)))
+	apply_quality()
 
 
 func start_placing_coral(coral_id: String) -> void:
